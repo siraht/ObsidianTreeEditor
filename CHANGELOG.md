@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.1 — 2026-08-13
+
+- Limit automatic property discovery to notes linked from the open source note instead of
+  enumerating every Markdown file in the vault.
+- Use Obsidian's document-aware element helpers throughout CodeMirror widgets.
+- Replace broad `:has()` selectors with explicit state classes.
+- Publish only Obsidian-supported release assets and attach GitHub build-provenance attestations.
+
 ## 0.5.0 — 2026-08-13
 
 - Make field visibility, ordering, defaults, and alignment save immediately without Apply or

@@ -1,6 +1,6 @@
 {
   "name": "obsidian-tree-editor",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Edit linked-note properties directly beside Markdown list rows in Obsidian.",
   "private": true,
   "license": "MIT",
