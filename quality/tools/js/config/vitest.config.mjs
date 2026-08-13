@@ -49,6 +49,7 @@ export default defineConfig({
       "**/dist/**",
       "**/build/**",
       "**/e2e/**",
+      "**/tests/aqg-browser/**",
     ],
     allowOnly: false,
     passWithNoTests: false,
