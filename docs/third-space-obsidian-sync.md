@@ -23,6 +23,11 @@ and elapsed estimates, seasonal limits, manager notes, all 43 tri-state checklis
 all concrete occurrence schedules, dependencies, action/target/object/tool/supply/SOP/condition
 references, identity status, and untouched forward-compatible source fields.
 
+There are two dependency scopes. Occurrence dependencies live inside a concrete checklist
+schedule and publish to Ops. Task-level dependencies are useful cross-checklist planning links,
+remain vault-local until Ops gains a matching canonical field, and are deliberately preserved by
+subsequent pulls. Both scopes are validated for missing IDs, self-links, and cycles.
+
 Every checklist is one note beneath `Checklists/`. Its body is a human-editable linked outline;
 its YAML identifies the exact profile, family, days, inheritance, and configuration role. The
 plugin's linked fields modify the referenced task note, so a value edited beside a checklist row is

@@ -306,8 +306,15 @@ async function pull(args: ParsedArguments): Promise<void> {
   const paths = new Map(document.nodes.map((node) => [node.id, taskPath(node)]));
   for (const node of document.nodes) {
     const path = join(args.vault, paths.get(node.id)!);
-    const existing = (await exists(path)) ? splitMarkdown(await readFile(path, "utf8")).body : taskBody(node, paths);
-    await atomicWrite(path, frontmatterDocument(taskFrontmatter(node, manifest), existing));
+    const existing = (await exists(path)) ? splitMarkdown(await readFile(path, "utf8")) : null;
+    const frontmatter = taskFrontmatter(node, manifest);
+    if (existing !== null && Array.isArray(existing.frontmatter.dependencies)) {
+      frontmatter.dependencies = existing.frontmatter.dependencies;
+    }
+    await atomicWrite(
+      path,
+      frontmatterDocument(frontmatter, existing?.body ?? taskBody(node, paths)),
+    );
   }
   for (const profile of THIRD_SPACE_PROFILES) {
     const tasks = profileTasks(document, profile.key);

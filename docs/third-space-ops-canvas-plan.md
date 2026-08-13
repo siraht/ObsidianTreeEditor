@@ -78,6 +78,9 @@ the older Tree revision-4 snapshot containing 160 rows.
 - 2026-08-13: Extracted the live Ops transport into a testable boundary. Automated coverage now
   confirms preview-only operation, stale-revision rejection, blocked-preview rejection,
   idempotent explicit publication, and network-failure propagation.
+- 2026-08-13: Dogfooded pull both dry-run and applied against the retained current Tree state.
+  Global planning dependencies have no canonical Ops row field yet, so pulls preserve them as
+  validated vault-local metadata; checklist-occurrence dependencies continue to publish to Ops.
 
 ## Completed implementation sequence
 

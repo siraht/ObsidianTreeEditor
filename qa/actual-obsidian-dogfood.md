@@ -51,6 +51,9 @@ were reversed, the isolated vault reported:
 - Created a **+ Task note** proposal in a previously absent Inbox. Confirmed its real Markdown note,
   red unresolved canvas state, and validation issue. Confirmed both verify and preview rejected it,
   then moved it out of the disposable vault and returned to a clean baseline.
+- Ran pull first as a dry run and then with `--apply` against the current retained Tree state.
+  Confirmed it regenerated all 164 tasks/43 checklists while preserving a vault-local task-level
+  dependency, then removed that dogfood edge and returned to the 16-edge canonical baseline.
 
 ## Defects found by dogfooding and fixed
 
