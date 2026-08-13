@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import {
   mkdir,
   readdir,
@@ -17,6 +16,7 @@ import {
   sourceChecksum,
   taskFrontmatter,
   taskPath,
+  transportPublication,
   verifyRoundTrip,
   type OpsSyncManifest,
   type OutlineDocumentSource,
@@ -384,39 +384,13 @@ async function publish(args: ParsedArguments): Promise<void> {
   const url = process.env.THIRD_SPACE_OPS_URL;
   const token = process.env.THIRD_SPACE_OPS_TOKEN;
   if (!url || !token) throw new Error("Set THIRD_SPACE_OPS_URL and THIRD_SPACE_OPS_TOKEN.");
-  const headers = { "Content-Type": "application/json", "X-Tree-Editor-Publication-Token": token };
-  const sourceResponse = await fetch(`${url.replace(/\/$/u, "")}/api/ops/checklist-configuration/tree-editor/source`, { headers });
-  if (!sourceResponse.ok) throw new Error(`Could not read live Ops source: HTTP ${sourceResponse.status}.`);
-  const live = (await sourceResponse.json()) as { checklistConfiguration?: { revision?: number } };
-  const liveRevision = Number(live.checklistConfiguration?.revision);
-  if (liveRevision !== publication.expectedOpsRevision) {
-    throw new Error(`Stale vault: based on Ops revision ${publication.expectedOpsRevision}, live revision is ${liveRevision}. Pull first.`);
-  }
-  const previewResponse = await fetch(
-    `${url.replace(/\/$/u, "")}/api/ops/checklist-configuration/tree-editor/preview`,
-    { method: "POST", headers, body: JSON.stringify(publication) },
-  );
-  const previewResult = (await previewResponse.json()) as Record<string, unknown>;
-  if (!previewResponse.ok || (previewResult.result as Record<string, unknown> | undefined)?.blocked === true) {
-    throw new Error(`Ops preview rejected the vault: ${JSON.stringify(previewResult)}`);
-  }
+  const result = await transportPublication(publication, { url, token, publish: args.publish });
   console.log("Live Ops preview accepted the publication.");
-  if (!args.publish) {
+  if (!result.published) {
     console.log("Preview only. Re-run with --publish for the audited canonical write.");
     return;
   }
-  const idempotency = createHash("sha256").update(publication.sourceChecksum).digest("hex").slice(0, 24);
-  const response = await fetch(
-    `${url.replace(/\/$/u, "")}/api/ops/checklist-configuration/tree-editor/publish`,
-    {
-      method: "POST",
-      headers: { ...headers, "Idempotency-Key": `obsidian-${idempotency}` },
-      body: JSON.stringify(publication),
-    },
-  );
-  const result = await response.text();
-  if (!response.ok) throw new Error(`Ops publication failed: HTTP ${response.status}: ${result}`);
-  console.log(`Published vault to Ops: ${result}`);
+  console.log(`Published vault to Ops: ${result.publicationResponse}`);
 }
 
 const args = argumentsFrom(process.argv.slice(2));

@@ -89,6 +89,20 @@ export interface OpsPublication {
   occurrenceSchedules: ChecklistOccurrenceSchedule[];
 }
 
+export interface OpsTransportOptions {
+  url: string;
+  token: string;
+  publish: boolean;
+  fetcher?: typeof fetch;
+}
+
+export interface OpsTransportResult {
+  liveRevision: number;
+  preview: Record<string, unknown>;
+  published: boolean;
+  publicationResponse: string | null;
+}
+
 const KNOWN_ROW_KEYS = new Set([
   "rowId",
   "parentRowId",
@@ -482,6 +496,52 @@ export function createPublication(
     rows,
     occurrenceSchedules,
   };
+}
+
+export async function transportPublication(
+  publication: OpsPublication,
+  options: OpsTransportOptions,
+): Promise<OpsTransportResult> {
+  const fetcher = options.fetcher ?? fetch;
+  const base = options.url.replace(/\/$/u, "");
+  const headers = {
+    "Content-Type": "application/json",
+    "X-Tree-Editor-Publication-Token": options.token,
+  };
+  const sourceResponse = await fetcher(`${base}/api/ops/checklist-configuration/tree-editor/source`, { headers });
+  if (!sourceResponse.ok) throw new Error(`Could not read live Ops source: HTTP ${sourceResponse.status}.`);
+  const live = (await sourceResponse.json()) as { checklistConfiguration?: { revision?: number } };
+  const liveRevision = Number(live.checklistConfiguration?.revision);
+  if (liveRevision !== publication.expectedOpsRevision) {
+    throw new Error(
+      `Stale vault: based on Ops revision ${publication.expectedOpsRevision}, live revision is ${liveRevision}. Pull first.`,
+    );
+  }
+  const previewResponse = await fetcher(
+    `${base}/api/ops/checklist-configuration/tree-editor/preview`,
+    { method: "POST", headers, body: JSON.stringify(publication) },
+  );
+  const preview = (await previewResponse.json()) as Record<string, unknown>;
+  if (!previewResponse.ok || object(preview.result).blocked === true) {
+    throw new Error(`Ops preview rejected the vault: ${JSON.stringify(preview)}`);
+  }
+  if (!options.publish) {
+    return { liveRevision, preview, published: false, publicationResponse: null };
+  }
+  const idempotency = checksum(publication.sourceChecksum).slice(0, 24);
+  const response = await fetcher(
+    `${base}/api/ops/checklist-configuration/tree-editor/publish`,
+    {
+      method: "POST",
+      headers: { ...headers, "Idempotency-Key": `obsidian-${idempotency}` },
+      body: JSON.stringify(publication),
+    },
+  );
+  const publicationResponse = await response.text();
+  if (!response.ok) {
+    throw new Error(`Ops publication failed: HTTP ${response.status}: ${publicationResponse}`);
+  }
+  return { liveRevision, preview, published: true, publicationResponse };
 }
 
 export function verifyRoundTrip(document: OutlineDocumentSource, manifest: OpsSyncManifest): string[] {

@@ -6,6 +6,7 @@ import {
   sourceChecksum,
   taskFrontmatter,
   taskPath,
+  transportPublication,
   verifyRoundTrip,
   type OpsSyncManifest,
   type OutlineDocumentSource,
@@ -183,5 +184,87 @@ describe("Ops/vault synchronization", () => {
     });
     expect(publication.sourceChecksum).toMatch(/^[a-f0-9]{64}$/u);
     expect(publication.profiles).toHaveLength(43);
+  });
+
+  it("previews against the exact live revision without publishing", async () => {
+    const calls: { input: string; init?: RequestInit }[] = [];
+    const responses = [
+      new Response(JSON.stringify({ checklistConfiguration: { revision: 10 } })),
+      new Response(JSON.stringify({ result: { blocked: false } })),
+    ];
+    const fetcher = (async (input: URL | RequestInfo, init?: RequestInit) => {
+      calls.push({ input: String(input), ...(init === undefined ? {} : { init }) });
+      return responses.shift()!;
+    }) as typeof fetch;
+    const publication = createPublication(document, manifest, "staff.owner", "2026-08-13T16:00:00Z");
+    await expect(transportPublication(publication, {
+      url: "https://ops.example/",
+      token: "machine-token",
+      publish: false,
+      fetcher,
+    })).resolves.toMatchObject({ liveRevision: 10, published: false, publicationResponse: null });
+    expect(calls).toHaveLength(2);
+    expect(calls[1]?.input.endsWith("/preview")).toBe(true);
+  });
+
+  it("fails closed for stale revisions and rejected previews", async () => {
+    const publication = createPublication(document, manifest, "staff.owner", "2026-08-13T16:00:00Z");
+    const stale = (async () => new Response(
+      JSON.stringify({ checklistConfiguration: { revision: 11 } }),
+    )) as typeof fetch;
+    await expect(transportPublication(publication, {
+      url: "https://ops.example",
+      token: "machine-token",
+      publish: true,
+      fetcher: stale,
+    })).rejects.toThrow("Stale vault");
+
+    let call = 0;
+    const blocked = (async () => {
+      call += 1;
+      return call === 1
+        ? new Response(JSON.stringify({ checklistConfiguration: { revision: 10 } }))
+        : new Response(JSON.stringify({ result: { blocked: true, reasons: ["cycle"] } }));
+    }) as typeof fetch;
+    await expect(transportPublication(publication, {
+      url: "https://ops.example",
+      token: "machine-token",
+      publish: true,
+      fetcher: blocked,
+    })).rejects.toThrow("Ops preview rejected");
+  });
+
+  it("publishes once with an idempotency key after an accepted preview", async () => {
+    const calls: { input: string; init?: RequestInit }[] = [];
+    const responses = [
+      new Response(JSON.stringify({ checklistConfiguration: { revision: 10 } })),
+      new Response(JSON.stringify({ result: { blocked: false } })),
+      new Response("revision 11"),
+    ];
+    const fetcher = (async (input: URL | RequestInfo, init?: RequestInit) => {
+      calls.push({ input: String(input), ...(init === undefined ? {} : { init }) });
+      return responses.shift()!;
+    }) as typeof fetch;
+    const publication = createPublication(document, manifest, "staff.owner", "2026-08-13T16:00:00Z");
+    const result = await transportPublication(publication, {
+      url: "https://ops.example",
+      token: "machine-token",
+      publish: true,
+      fetcher,
+    });
+    expect(result).toMatchObject({ published: true, publicationResponse: "revision 11" });
+    expect(calls[2]?.input.endsWith("/publish")).toBe(true);
+    expect(new Headers(calls[2]?.init?.headers).get("Idempotency-Key")).toMatch(/^obsidian-[a-f0-9]{24}$/u);
+  });
+
+  it("surfaces transport failures without attempting a canonical write", async () => {
+    const fetcher = (async () => { throw new TypeError("network offline"); }) as typeof fetch;
+    const publication = createPublication(document, manifest, "staff.owner", "2026-08-13T16:00:00Z");
+    await expect(transportPublication(publication, {
+      url: "https://ops.example",
+      token: "machine-token",
+      publish: true,
+      fetcher,
+    })).rejects.toThrow("network offline");
   });
 });
