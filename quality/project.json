@@ -249,9 +249,7 @@
     "source_paths": [
       "src"
     ],
-    "test_paths": [
-      "src"
-    ],
+    "test_paths": [],
     "test_runner": null,
     "unit_command": null
   },
