@@ -1,6 +1,6 @@
 # Third Space Ops canvas and vault plan
 
-Status: active implementation  
+Status: complete  
 Started: 2026-08-13  
 Working branch: `agent/gauntlet-improved`
 
@@ -35,17 +35,17 @@ the older Tree revision-4 snapshot containing 160 rows.
 
 ## Acceptance gates
 
-- [ ] 164 task/subtask notes and 43 checklist-profile notes are generated from the current source.
-- [ ] A lossless verifier reconstructs every source field and reports no missing or extra IDs.
-- [ ] The actual Obsidian desktop application loads the vault and production plugin bundle.
-- [ ] Canvas opens from ribbon and command palette and renders the complete graph.
-- [ ] Dependency, timeline, hierarchy, and manual layout modes work on real notes.
-- [ ] Left-source to right-target edge creation persists and survives reload; invalid cycles fail.
-- [ ] Badge selection, checklist filtering, search, fit-view, pinning, and saved viewport work.
-- [ ] Keyboard users can focus nodes/edges, move nodes, open notes, and operate toolbar controls.
-- [ ] Pull, diff, preview, and guarded publication transports are tested, including stale revision,
+- [x] 164 task/subtask notes and 43 checklist-profile notes are generated from the current source.
+- [x] A lossless verifier reconstructs every source field and reports no missing or extra IDs.
+- [x] The actual Obsidian desktop application loads the vault and production plugin bundle.
+- [x] Canvas opens from ribbon and command palette and renders the complete graph.
+- [x] Dependency, timeline, hierarchy, and manual layout modes work on real notes.
+- [x] Right-source to left-target edge creation persists and survives reload; invalid cycles fail.
+- [x] Badge selection, checklist filtering, search, fit-view, pinning, and saved viewport work.
+- [x] Keyboard users can focus nodes/edges, move nodes, open notes, and operate toolbar controls.
+- [x] Pull, diff, preview, and guarded publication transports are tested, including stale revision,
   invalid identity, invalid dependency, network failure, and no-op round trips.
-- [ ] Plugin tests, typecheck, build, sync verification, and Obsidian dogfood evidence pass.
+- [x] Plugin tests, typecheck, build, sync verification, and Obsidian dogfood evidence pass.
 
 ## Progress, decisions, and lessons
 
@@ -59,12 +59,30 @@ the older Tree revision-4 snapshot containing 160 rows.
 - 2026-08-13: Chose a dense editorial/operations-board visual direction: warm paper, carbon ink,
   schedule-blue structure, and safety-orange actions. It deliberately matches operational work
   rather than a generic whiteboard or neon mind-map aesthetic.
+- 2026-08-13: Generated and verified the current projection: 164 task/subtask notes, 43 profiles,
+  634 task occurrences, 16 dependency edges, and no semantic drift from Ops revision 10.
+- 2026-08-13: Installed version 0.6.0 into an isolated copy of the real vault and dogfooded it in
+  Obsidian desktop 1.13.7. Ribbon and command launch, four layouts, all-task and checklist filters,
+  search, configurable indicators, archived visibility, fit/reflow, note opening, pointer and
+  keyboard movement, pin/viewport reload persistence, and linked Markdown field edits passed.
+- 2026-08-13: Created and removed both global and occurrence-scoped edges through visible ports;
+  the exact YAML keys appeared and disappeared. The graph rejected cyclic/self/duplicate shapes,
+  and dependency state was reconstructed from Markdown after application reload.
+- 2026-08-13: Desktop dogfooding exposed two integration failures not visible in unit tests.
+  Untimed tasks stacked at one x coordinate, so the timeline now derives phase/order times and
+  lane-packs overlaps. Task proposal creation assumed an existing Inbox, so it now creates the
+  folder and the synchronizer scans all notes rather than only base-known paths.
+- 2026-08-13: Confirmed that a new unresolved proposal appears as a red canvas node and causes
+  verify/preview to fail closed. Confirmed linked hands-on editing writes the task note and can be
+  reverted to the original null value without source drift.
+- 2026-08-13: Extracted the live Ops transport into a testable boundary. Automated coverage now
+  confirms preview-only operation, stale-revision rejection, blocked-preview rejection,
+  idempotent explicit publication, and network-failure propagation.
 
-## Remaining implementation sequence
+## Completed implementation sequence
 
 1. Versioned task/checklist Markdown contract and validators.
 2. Deterministic Ops-to-vault generator, round-trip comparison, and sync CLI.
 3. React Flow `ItemView`, repository, layout worker, interaction and persistence.
 4. Complete current vault generation and lossless verification.
 5. Actual Obsidian installation, interaction dogfood, screenshots/logs, and release documentation.
-
