@@ -1,23 +1,29 @@
 {
   "schema_version": "1",
-  "summary": "Describe this change in observable product terms.",
-  "risk_profile": "standard",
+  "summary": "Harden linked-note row detection and add executable regression, recovery, and acceptance evidence without changing the documented editor experience.",
+  "risk_profile": "high_assurance",
   "production_scope": true,
   "reversible": true,
   "blast_radius": "single_service",
   "behavior_changes": [
-    "Replace this placeholder with the observable behavior being changed."
+    "Markdown row parsing no longer depends on mutable global regular-expression cursors.",
+    "Regression and acceptance checks now exercise ambiguous links, excluded contexts, typed values, failed writes, retry, serialization, undo, and both field layouts."
   ],
-  "behavior_preserved": [],
+  "behavior_preserved": [
+    "Obsidian remains the native Markdown editor and the plugin does not replace its document model.",
+    "Existing field selections, schemas, and inline/table layout settings remain compatible.",
+    "Frontmatter writes remain local, key-scoped, serialized per target note, visible on failure, and undoable.",
+    "Rows without exactly one resolvable internal note link remain undecorated."
+  ],
   "risk_factors": {
-    "data_loss": false,
+    "data_loss": true,
     "authentication": false,
     "authorization": false,
     "privacy": false,
     "money": false,
     "external_contract": false,
     "migration": false,
-    "concurrency": false,
+    "concurrency": true,
     "irreversible_action": false,
     "supply_chain": false,
     "safety": false
@@ -28,7 +34,13 @@
     "private_data_exposure": false,
     "irreversible_execution": false
   },
-  "failure_detection": "Name the automated signal or manual observation that detects failure.",
-  "rollback": "Name the tested rollback, kill switch, or forward-fix procedure.",
-  "human_review": ["behavior contract", "QA procedure", "review packet"]
+  "failure_detection": "Vitest unit/component tests, executable Gherkin acceptance mutation, frontmatter isolation assertions, build checks, and AgentGauntlet review evidence detect regressions.",
+  "rollback": "Disable the candidate plugin and reinstall the public main bundle at commit 92d52fa; linked notes remain ordinary Markdown and the in-memory rehearsal proves exact last-write restoration.",
+  "human_review": [
+    "behavior contract",
+    "QA procedure",
+    "mutation survivors",
+    "review packet",
+    "rollback evidence"
+  ]
 }
