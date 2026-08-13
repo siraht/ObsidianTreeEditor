@@ -35,6 +35,23 @@ editor for the display label, control type, whether the value may be cleared, an
 options. Dropdown options use one line per stored value, optionally followed by `| Visible label`.
 No Obsidian Settings navigation or manual JSON editing is required.
 
+## Calculated fields
+
+Click **Fields**, then **New calculation** to add a read-only field whose value is computed from
+the linked note's actual frontmatter. Choose one of two storage modes:
+
+- **Virtual — display only** recalculates whenever the linked note changes and never creates the
+  calculated key in its frontmatter.
+- **Saved — keep output in frontmatter** displays the live result and automatically keeps the
+  calculated field key synchronized in the linked note's YAML.
+
+Formulas can reference simple keys directly (`hours * hourly_rate`) or keys containing spaces in
+braces (`{hours worked} * rate`). They support arithmetic, comparisons, boolean operators, and
+the functions `if`, `coalesce`, `round`, `min`, `max`, `sum`, `average`, `abs`, `ceil`, `floor`,
+`length`, `concat`, `lower`, and `upper`. Formulas use a small purpose-built evaluator: arbitrary
+JavaScript and property access are rejected. Invalid results remain visible as errors and are
+never written; calculated-field dependency cycles are rejected when the definition is saved.
+
 ## Build and install
 
 Install dependencies with `bun install`, then run `bun run typecheck`, `bun run test`, and
@@ -51,3 +68,19 @@ The built-in `status`, `priority`, `due`, `estimate`, and `done` definitions cov
 frontmatter. Additional existing keys are discovered and conservatively typed from cached
 frontmatter. Definitions created in the in-note editor are persisted in `data.json`; configured
 types and enum options always take precedence over inference.
+
+## Multi-select fields
+
+Array-valued frontmatter is automatically detected as a **Multi-select** field. To create or
+customize one without opening Obsidian Settings:
+
+1. Click **Fields** on any linked-note property rail.
+2. Select the frontmatter key, then click its **Configure** button.
+3. Choose **Multi-select** and enter one stored value per line. Use
+   `value | Visible label` when the displayed label should differ from the YAML value.
+4. Save the control and apply the field selection to the source note.
+
+The row control opens a checkbox picker. Every click saves immediately to the linked note as a YAML
+array, and the picker stays open so several options can be changed in succession. Clearing every
+checkbox removes the property when clearing is allowed. Existing values that are not in the
+configured option list remain visible as unknown choices until explicitly removed.

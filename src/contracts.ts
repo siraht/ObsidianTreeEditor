@@ -1,4 +1,5 @@
-export type PropertyKind = "text" | "number" | "boolean" | "date" | "enum" | "multi-enum";
+export type PropertyKind =
+  "text" | "number" | "boolean" | "date" | "enum" | "multi-enum";
 
 export interface PropertyOption {
   value: string;
@@ -11,6 +12,12 @@ export interface PropertySchema {
   kind: PropertyKind;
   options?: readonly PropertyOption[];
   allowUnset?: boolean;
+  calculation?: CalculationDefinition;
+}
+
+export interface CalculationDefinition {
+  formula: string;
+  mode: "virtual" | "materialized";
 }
 
 export interface LinkedPropertyTarget {

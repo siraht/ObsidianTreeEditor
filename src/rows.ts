@@ -13,16 +13,17 @@ export interface ListRowLinks {
   links: LinkSpan[];
 }
 
-const LIST_MARKER = /^(\s*(?:>\s*)*)(?:[-+*]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/;
 const WIKILINK = /(!?)\[\[([^\]\n]+)\]\]/g;
 const MARKDOWN_LINK = /(!?)\[[^\]\n]*\]\(([^)\n]+)\)/g;
 const EXTERNAL_SCHEME = /^[a-z][a-z\d+.-]*:/i;
+const LIST_TOKEN = /^(?:[-+*]|\d+[.)])[ \t]+/;
+const TASK_TOKEN = /^\[[ xX]\][ \t]+/;
 
 function stripSubpath(linkText: string): string {
   const hash = linkText.indexOf("#");
   const block = linkText.indexOf("^");
   const boundaries = [hash, block].filter((position) => position >= 0);
-  const end = boundaries.length === 0 ? linkText.length : Math.min(...boundaries);
+  const end = Math.min(linkText.length, ...boundaries);
   return linkText.slice(0, end).trim();
 }
 
@@ -34,86 +35,126 @@ function decodeLinkPath(path: string): string {
   }
 }
 
-function markdownDestination(raw: string): string | null {
+function rawMarkdownDestination(raw: string): string {
   const trimmed = raw.trim();
-  const destination = trimmed.startsWith("<")
-    ? trimmed.slice(1, trimmed.indexOf(">") >= 0 ? trimmed.indexOf(">") : undefined)
-    : (trimmed.match(/^\S+/)?.[0] ?? "");
-  if (
-    destination === "" ||
-    destination.startsWith("#") ||
-    destination.startsWith("/") ||
-    EXTERNAL_SCHEME.test(destination)
-  ) {
+  if (!trimmed.startsWith("<")) {
+    return trimmed.split(/\s/u, 1)[0] as string;
+  }
+  return trimmed.slice(1).split(">", 1)[0] as string;
+}
+
+function isLocalDestination(destination: string): boolean {
+  return !destination.startsWith("/") && !EXTERNAL_SCHEME.test(destination);
+}
+
+function markdownDestination(raw: string): string | null {
+  const destination = rawMarkdownDestination(raw);
+  if (!isLocalDestination(destination)) {
     return null;
   }
   const path = stripSubpath(decodeLinkPath(destination));
   return path === "" ? null : path;
 }
 
-function inlineCodeRanges(line: string): Array<{ from: number; to: number }> {
-  const ranges: Array<{ from: number; to: number }> = [];
-  const matcher = /(`+)(.*?)\1/g;
-  let match: RegExpExecArray | null;
-  while ((match = matcher.exec(line)) !== null) {
-    ranges.push({ from: match.index, to: match.index + match[0].length });
-  }
-  return ranges;
+function maskInlineCode(line: string): string {
+  return line.replace(/(`+)(.*?)\1/g, (code) => "\0".repeat(code.length));
 }
 
-function insideRange(position: number, ranges: readonly { from: number; to: number }[]): boolean {
-  return ranges.some((range) => position >= range.from && position < range.to);
+function skipWhitespace(line: string, start: number): number {
+  let cursor = start;
+  while (line[cursor] === " " || line[cursor] === "\t") {
+    cursor += 1;
+  }
+  return cursor;
+}
+
+function listMarkerLength(line: string): number | null {
+  let cursor = skipWhitespace(line, 0);
+  while (line[cursor] === ">") {
+    cursor = skipWhitespace(line, cursor + 1);
+  }
+  const listToken = line.slice(cursor).match(LIST_TOKEN)?.[0];
+  if (listToken === undefined) {
+    return null;
+  }
+  cursor += listToken.length;
+  return cursor + (line.slice(cursor).match(TASK_TOKEN)?.[0].length ?? 0);
+}
+
+function isEligibleMatch(match: RegExpMatchArray, codeMask: string): boolean {
+  const index = match.index as number;
+  return match[1] !== "!" && codeMask[index] !== "\0";
+}
+
+function linkSpan(
+  match: RegExpMatchArray,
+  lineFrom: number,
+  linkPath: string,
+  syntax: LinkSpan["syntax"],
+): LinkSpan {
+  const index = match.index as number;
+  return {
+    linkPath,
+    from: lineFrom + index,
+    to: lineFrom + index + match[0].length,
+    syntax,
+  };
+}
+
+function wikilinks(
+  line: string,
+  lineFrom: number,
+  codeMask: string,
+): LinkSpan[] {
+  const links: LinkSpan[] = [];
+  for (const match of line.matchAll(WIKILINK)) {
+    if (!isEligibleMatch(match, codeMask)) {
+      continue;
+    }
+    const linkText = (match[2] as string).split("|", 1)[0] as string;
+    const linkPath = stripSubpath(linkText);
+    if (linkPath !== "") {
+      links.push(linkSpan(match, lineFrom, linkPath, "wikilink"));
+    }
+  }
+  return links;
+}
+
+function markdownLinks(
+  line: string,
+  lineFrom: number,
+  codeMask: string,
+): LinkSpan[] {
+  const links: LinkSpan[] = [];
+  for (const match of line.matchAll(MARKDOWN_LINK)) {
+    if (!isEligibleMatch(match, codeMask)) {
+      continue;
+    }
+    const linkPath = markdownDestination(match[2] as string);
+    if (linkPath !== null) {
+      links.push(linkSpan(match, lineFrom, linkPath, "markdown"));
+    }
+  }
+  return links;
 }
 
 export function parseListRow(line: string, lineFrom = 0): ListRowLinks | null {
-  const marker = LIST_MARKER.exec(line);
-  if (marker === null) {
+  const markerLength = listMarkerLength(line);
+  if (markerLength === null) {
     return null;
   }
 
-  const codeRanges = inlineCodeRanges(line);
-  const links: LinkSpan[] = [];
-  let match: RegExpExecArray | null;
-
-  WIKILINK.lastIndex = marker[0].length;
-  while ((match = WIKILINK.exec(line)) !== null) {
-    if (match[1] === "!" || insideRange(match.index, codeRanges)) {
-      continue;
-    }
-    const linkText = (match[2] ?? "").split("|", 1)[0]?.trim() ?? "";
-    const linkPath = stripSubpath(linkText);
-    if (linkPath !== "") {
-      links.push({
-        linkPath,
-        from: lineFrom + match.index,
-        to: lineFrom + match.index + match[0].length,
-        syntax: "wikilink"
-      });
-    }
-  }
-
-  MARKDOWN_LINK.lastIndex = marker[0].length;
-  while ((match = MARKDOWN_LINK.exec(line)) !== null) {
-    if (match[1] === "!" || insideRange(match.index, codeRanges)) {
-      continue;
-    }
-    const linkPath = markdownDestination(match[2] ?? "");
-    if (linkPath !== null) {
-      links.push({
-        linkPath,
-        from: lineFrom + match.index,
-        to: lineFrom + match.index + match[0].length,
-        syntax: "markdown"
-      });
-    }
-  }
-
+  const codeMask = maskInlineCode(line);
+  const links = [
+    ...wikilinks(line, lineFrom, codeMask),
+    ...markdownLinks(line, lineFrom, codeMask),
+  ];
   links.sort((left, right) => left.from - right.from);
   return {
     lineFrom,
     lineTo: lineFrom + line.length,
     markerFrom: lineFrom,
-    markerTo: lineFrom + marker[0].length,
-    links
+    markerTo: lineFrom + markerLength,
+    links,
   };
 }
