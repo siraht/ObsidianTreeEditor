@@ -66,6 +66,45 @@ describe("normalizePropertySchemas", () => {
       { index: -1, message: "Property schemas must be an array" }
     ]);
   });
+
+  it("normalizes virtual and materialized calculation definitions", () => {
+    const result = normalizePropertySchemas([
+      {
+        key: "score",
+        kind: "number",
+        calculation: { formula: "points / possible * 100", mode: "virtual" }
+      },
+      {
+        key: "summary",
+        kind: "text",
+        calculation: { formula: "concat(name, ' — ', status)", mode: "materialized" }
+      },
+      {
+        key: "bad",
+        kind: "enum",
+        options: [{ value: "x" }],
+        calculation: { formula: "x", mode: "virtual" }
+      }
+    ]);
+    expect(result.schemas).toEqual([
+      {
+        key: "score",
+        label: "score",
+        kind: "number",
+        allowUnset: true,
+        calculation: { formula: "points / possible * 100", mode: "virtual" }
+      },
+      {
+        key: "summary",
+        label: "summary",
+        kind: "text",
+        allowUnset: true,
+        calculation: { formula: "concat(name, ' — ', status)", mode: "materialized" }
+      }
+    ]);
+    expect(result.issues.at(-1)?.message)
+      .toBe("Calculated fields support text, number, boolean, or date results");
+  });
 });
 
 describe("parsePropertyOptions", () => {

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0 — 2026-08-13
+
+- Add safe, typed calculations over linked-note frontmatter with arithmetic, comparisons,
+  boolean logic, aggregation, fallback, rounding, and text functions.
+- Add virtual calculated fields that recompute live without writing any output to the note.
+- Add saved calculated fields that automatically synchronize their output key in frontmatter.
+- Add an accessible in-note calculation editor, dependency-cycle protection, visible formula
+  errors, and write suppression for invalid results.
+
 ## 0.4.0 — 2026-08-13
 
 - Add per-note **After text** and **Aligned columns** field layouts to the in-note chooser.

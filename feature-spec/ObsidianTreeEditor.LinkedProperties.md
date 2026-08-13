@@ -39,6 +39,10 @@ underlying Markdown editor and filesystem permissions.
   than crash the editor or mutate a note.
 - `OTE-LP-012` The production bundle MUST use only published Obsidian and CodeMirror APIs, remain
   compatible with Obsidian 1.13.1 or newer, and contain no extracted proprietary Obsidian code.
+- `OTE-LP-013` Users MUST be able to define typed calculations over linked-note frontmatter. A
+  virtual calculation MUST never create or change its output key; a saved calculation MUST keep
+  only its own output key synchronized. Formula syntax MUST reject arbitrary code and dependency
+  cycles, and invalid formulas or results MUST remain visible without writing frontmatter.
 
 ## Boundaries
 
@@ -70,6 +74,7 @@ preferred to attaching a rail to an ambiguous row.
 | `OTE-LP-010` | none in headless unit tests                                            | controlled 1,000-line host performance fixture   |
 | `OTE-LP-011` | normalization and invalid-value tests                                  | corrupted persisted `data.json` in host          |
 | `OTE-LP-012` | dependency/build inspection                                            | official Obsidian compatibility run              |
+| `OTE-LP-013` | calculation, schema, and editor component tests                        | both storage modes and metadata-driven resync    |
 
 Rows that name host evidence are deliberately not treated as passed by jsdom or an in-memory
 store. Their authoritative procedure is `QA-OTE-LP-001`.

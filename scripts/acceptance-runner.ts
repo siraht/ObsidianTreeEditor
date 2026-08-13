@@ -7,6 +7,7 @@ import type {
   LinkedPropertyWriter,
   PropertySchema,
 } from "../src/contracts.ts";
+import { evaluateCalculation } from "../src/calculations.ts";
 import { controlValue } from "../src/control-value.ts";
 import {
   createLinkedPropertiesExtension,
@@ -97,6 +98,15 @@ const SCENARIO_CONTRACTS: Record<
       "Then Alpha status is <resulting_status>",
       "And Alpha priority remains P1",
       "And the final mutation state is <control_state>",
+    ],
+  },
+  "Calculated fields have explicit storage behavior": {
+    columns: ["frontmatter_result", "storage_mode"],
+    steps: [
+      "Given linked note Alpha has frontmatter inputs hours 4 and rate 40",
+      "When total is calculated as hours times rate using <storage_mode>",
+      "Then the displayed total is 160",
+      "And the total frontmatter key is <frontmatter_result>",
     ],
   },
 };
@@ -221,6 +231,7 @@ function visibleRailCount(markdown: string): number {
           registry,
           sourcePath: () => "Source.md",
           schemasForSource: () => [],
+          valuesForTarget: (targetPath) => store.entries(targetPath),
           layoutForSource: () => "inline",
           chooseFields: () => undefined,
           reportError: fail,
@@ -424,6 +435,28 @@ async function verifyRecovery(example: Record<string, string>): Promise<void> {
   );
 }
 
+async function verifyCalculation(example: Record<string, string>): Promise<void> {
+  const storageMode = example.storage_mode;
+  if (storageMode !== "virtual" && storageMode !== "saved") {
+    fail(`Unsupported calculation storage mode: ${storageMode}`);
+  }
+  const store = new MemoryLinkedPropertyStore({
+    "Alpha.md": { hours: 4, rate: 40 },
+  });
+  const result = evaluateCalculation("hours * rate", store.entries("Alpha.md"));
+  if (!result.ok) fail(result.error);
+  expectEqual(result.value, 160, "displayed calculated total");
+  if (storageMode === "saved") {
+    await store.write("Alpha.md", "total", result.value);
+  }
+  const persisted = store.read("Alpha.md", "total");
+  expectEqual(
+    persisted === undefined ? "absent" : String(persisted),
+    example.frontmatter_result,
+    "calculated total frontmatter",
+  );
+}
+
 async function verifyScenario(scenario: Scenario): Promise<number> {
   const contract = SCENARIO_CONTRACTS[scenario.name];
   if (contract === undefined) {
@@ -455,6 +488,10 @@ async function verifyScenario(scenario: Scenario): Promise<number> {
       scenario.name === "Failed and concurrent writes remain recoverable"
     ) {
       await verifyRecovery(example);
+    } else if (
+      scenario.name === "Calculated fields have explicit storage behavior"
+    ) {
+      await verifyCalculation(example);
     }
     examples += 1;
   }

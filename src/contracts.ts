@@ -11,6 +11,12 @@ export interface PropertySchema {
   kind: PropertyKind;
   options?: readonly PropertyOption[];
   allowUnset?: boolean;
+  calculation?: CalculationDefinition;
+}
+
+export interface CalculationDefinition {
+  formula: string;
+  mode: "virtual" | "materialized";
 }
 
 export interface LinkedPropertyTarget {

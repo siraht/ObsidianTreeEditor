@@ -69,6 +69,7 @@ function mount(
           sourcePath: () =>
             options.sourcePath === undefined ? "Plan.md" : options.sourcePath,
           schemasForSource: () => schemas,
+          valuesForTarget: (targetPath) => store.entries(targetPath),
           layoutForSource: () => "inline",
           chooseFields: () => undefined,
           reportError,

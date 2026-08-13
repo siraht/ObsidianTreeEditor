@@ -1,4 +1,4 @@
-# Feature-Spec: ObsidianTreeEditor.LinkedProperties OTE-LP-001 OTE-LP-003 OTE-LP-004 OTE-LP-006
+# Feature-Spec: ObsidianTreeEditor.LinkedProperties OTE-LP-001 OTE-LP-003 OTE-LP-004 OTE-LP-006 OTE-LP-013
 Feature: Edit linked-note properties without replacing native Markdown editing
 
   Scenario Outline: Only unambiguous linked list rows receive a rail
@@ -53,3 +53,14 @@ Feature: Edit linked-note properties without replacing native Markdown editing
       | operation              | resulting_status | control_state |
       | retry after file error | done             | saved         |
       | concurrent then undo   | doing            | saved         |
+
+  Scenario Outline: Calculated fields have explicit storage behavior
+    Given linked note Alpha has frontmatter inputs hours 4 and rate 40
+    When total is calculated as hours times rate using <storage_mode>
+    Then the displayed total is 160
+    And the total frontmatter key is <frontmatter_result>
+
+    Examples:
+      | storage_mode | frontmatter_result |
+      | virtual      | absent             |
+      | saved        | 160                |
