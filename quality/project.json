@@ -180,8 +180,7 @@
       "src"
     ],
     "tests": [
-      "scripts",
-      "src"
+      "scripts"
     ]
   },
   "profile_thresholds": {
