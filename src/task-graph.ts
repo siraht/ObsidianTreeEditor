@@ -81,6 +81,7 @@ export interface GraphIssue {
   code:
     | "task.id.missing"
     | "task.id.duplicate"
+    | "task.identity.unresolved"
     | "task.parent.missing"
     | "dependency.target.missing"
     | "dependency.source.missing"
@@ -248,6 +249,13 @@ export function buildTaskGraph(notes: readonly NoteRecord[]): TaskGraph {
       });
     }
     byId.set(node.id, node);
+    if (node.identityStatus !== "resolved") {
+      issues.push({
+        code: "task.identity.unresolved",
+        message: `${node.title} needs a canonical task identity before publication.`,
+        nodeId: node.id,
+      });
+    }
   }
   const profileKeys = new Set(profiles.map((profile) => profile.key));
   const edges: TaskGraphEdge[] = [];
