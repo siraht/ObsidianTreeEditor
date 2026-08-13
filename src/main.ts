@@ -242,9 +242,19 @@ class FieldChooserModal extends Modal {
       attr: { name: "tree-editor-linked-fields-layout", value },
     });
     radio.checked = this.#layout === value;
+    choice.toggleClass("is-selected", radio.checked);
     radio.addEventListener("change", () => {
       if (!radio.checked) return;
       this.#layout = value;
+      for (const entry of layout.querySelectorAll<HTMLElement>(
+        ".tree-editor-field-chooser__layout-choice",
+      )) {
+        entry.toggleClass(
+          "is-selected",
+          entry.querySelector<HTMLInputElement>('input[type="radio"]')?.checked ===
+            true,
+        );
+      }
       this.#persist();
     });
     const copy = choice.createSpan();
@@ -831,11 +841,9 @@ export default class TreeEditorLinkedPropertiesPlugin extends Plugin {
   #resolver!: ObsidianLinkResolver;
   #mutations!: PropertyMutationCoordinator;
   #configuredSchemas: PropertySchema[] = [];
-  #schemaCatalog = new Map<string, PropertySchema>();
   #noteFields: Record<string, string[]> = {};
   #noteLayouts: Record<string, LinkedFieldsLayout> = {};
   #defaultFields: string[] = ["status"];
-  #catalogTimer: number | null = null;
   readonly #materializations = new Map<string, string>();
 
   async onload(): Promise<void> {
@@ -891,7 +899,6 @@ export default class TreeEditorLinkedPropertiesPlugin extends Plugin {
   #initializeServices(): void {
     this.#store = new ObsidianPropertyStore(this.app);
     this.#resolver = new ObsidianLinkResolver(this.app);
-    this.#rebuildSchemaCatalog();
     this.#mutations = new PropertyMutationCoordinator({
       reader: this.#store,
       writer: this.#store,
@@ -910,10 +917,10 @@ export default class TreeEditorLinkedPropertiesPlugin extends Plugin {
         sourcePath(view: EditorView): string | null {
           return view.state.field(editorInfoField, false)?.file?.path ?? null;
         },
-        schemasForSource: (sourcePath) =>
+        schemasForSource: (sourcePath, targetPaths) =>
           schemasForNote(
             sourcePath,
-            [...this.#schemaCatalog.values()],
+            this.#schemasForTargets(targetPaths),
             this.#noteFields,
             this.#defaultFields,
           ),
@@ -1027,13 +1034,11 @@ export default class TreeEditorLinkedPropertiesPlugin extends Plugin {
       this.app.metadataCache.on("changed", (file) => {
         this.#mutations.clearTargetStatuses(file.path);
         this.#registry.refreshTarget(file.path, "changed");
-        this.#scheduleCatalogRefresh();
       }),
     );
     this.registerEvent(
       this.app.metadataCache.on("deleted", (file) => {
         this.#registry.refreshTarget(file.path, "deleted");
-        this.#scheduleCatalogRefresh();
       }),
     );
   }
@@ -1056,10 +1061,9 @@ export default class TreeEditorLinkedPropertiesPlugin extends Plugin {
       ),
     );
     this.registerEvent(
-      this.app.metadataCache.on("resolved", () => {
-        this.#rebuildSchemaCatalog();
-        this.#registry.refreshAll("resolved");
-      }),
+      this.app.metadataCache.on("resolved", () =>
+        this.#registry.refreshAll("resolved"),
+      ),
     );
   }
 
@@ -1087,18 +1091,12 @@ export default class TreeEditorLinkedPropertiesPlugin extends Plugin {
     void this.#savePluginData();
   }
 
-  onunload(): void {
-    if (this.#catalogTimer !== null) {
-      window.clearTimeout(this.#catalogTimer);
-    }
-  }
-
   openFieldChooser(sourcePath: string): void {
     if (sourcePath === "") {
       return;
     }
-    this.#rebuildSchemaCatalog();
     const targets = this.#linkedTargets(sourcePath);
+    const schemas = this.#schemasForTargets(targets);
     const present = new Map<string, number>();
     for (const targetPath of targets) {
       for (const key of Object.keys(this.#store.entries(targetPath))) {
@@ -1106,7 +1104,7 @@ export default class TreeEditorLinkedPropertiesPlugin extends Plugin {
       }
     }
     const selected = this.#noteFields[sourcePath] ?? this.#defaultFields;
-    const choices = this.#fieldChoices(present, selected);
+    const choices = this.#fieldChoices(schemas, present, selected);
     new FieldChooserModal(this, {
       sourcePath,
       choices,
@@ -1121,10 +1119,11 @@ export default class TreeEditorLinkedPropertiesPlugin extends Plugin {
   }
 
   #fieldChoices(
+    schemas: readonly PropertySchema[],
     present: ReadonlyMap<string, number>,
     selected: readonly string[],
   ): FieldChoice[] {
-    return [...this.#schemaCatalog.values()]
+    return schemas
       .filter(
         (schema) =>
           present.has(schema.key) ||
@@ -1199,7 +1198,6 @@ export default class TreeEditorLinkedPropertiesPlugin extends Plugin {
     );
     if (index < 0) this.#configuredSchemas.push(updated);
     else this.#configuredSchemas[index] = updated;
-    this.#rebuildSchemaCatalog();
     await this.#savePluginData();
     this.#registry.refreshAll("schema-configured");
     window.setTimeout(() => this.openFieldChooser(sourcePath), 0);
@@ -1209,7 +1207,6 @@ export default class TreeEditorLinkedPropertiesPlugin extends Plugin {
     this.#configuredSchemas = this.#configuredSchemas.filter(
       (entry) => entry.key !== key,
     );
-    this.#rebuildSchemaCatalog();
     await this.#savePluginData();
     this.#registry.refreshAll("schema-reset");
     window.setTimeout(() => this.openFieldChooser(sourcePath), 0);
@@ -1233,7 +1230,8 @@ export default class TreeEditorLinkedPropertiesPlugin extends Plugin {
     const index = this.#configuredSchemas.findIndex(
       (entry) => entry.key === schema.key,
     );
-    if (index < 0 && this.#schemaCatalog.has(schema.key)) {
+    const sourceSchemas = this.#schemasForTargets(this.#linkedTargets(sourcePath));
+    if (index < 0 && sourceSchemas.some((entry) => entry.key === schema.key)) {
       throw new Error(`A field named ${schema.key} already exists`);
     }
     const nextSchemas = [...this.#configuredSchemas];
@@ -1245,7 +1243,6 @@ export default class TreeEditorLinkedPropertiesPlugin extends Plugin {
     if (!selected.includes(schema.key)) {
       this.#noteFields[sourcePath] = [...selected, schema.key];
     }
-    this.#rebuildSchemaCatalog();
     await this.#savePluginData();
     this.#registry.refreshAll("calculation-configured");
     window.setTimeout(() => this.openFieldChooser(sourcePath), 0);
@@ -1277,7 +1274,6 @@ export default class TreeEditorLinkedPropertiesPlugin extends Plugin {
         this.#noteFields[path] = keys.filter((key) => key !== existing.key);
       }
     }
-    this.#rebuildSchemaCatalog();
     await this.#savePluginData();
     this.#registry.refreshAll("calculation-deleted");
     window.setTimeout(() => this.openFieldChooser(sourcePath), 0);
@@ -1309,12 +1305,10 @@ export default class TreeEditorLinkedPropertiesPlugin extends Plugin {
     return targets;
   }
 
-  #rebuildSchemaCatalog(): void {
+  #schemasForTargets(targetPaths: ReadonlySet<string>): PropertySchema[] {
     const valuesByKey = new Map<string, unknown[]>();
-    for (const file of this.app.vault.getMarkdownFiles()) {
-      for (const [key, value] of Object.entries(
-        this.#store.entries(file.path),
-      )) {
+    for (const targetPath of targetPaths) {
+      for (const [key, value] of Object.entries(this.#store.entries(targetPath))) {
         const values = valuesByKey.get(key) ?? [];
         values.push(value);
         valuesByKey.set(key, values);
@@ -1327,17 +1321,7 @@ export default class TreeEditorLinkedPropertiesPlugin extends Plugin {
     for (const schema of this.#configuredSchemas) {
       catalog.set(schema.key, schema);
     }
-    this.#schemaCatalog = catalog;
-  }
-
-  #scheduleCatalogRefresh(): void {
-    if (this.#catalogTimer !== null) {
-      window.clearTimeout(this.#catalogTimer);
-    }
-    this.#catalogTimer = window.setTimeout(() => {
-      this.#catalogTimer = null;
-      this.#rebuildSchemaCatalog();
-    }, 250);
+    return [...catalog.values()];
   }
 
   #materializeCalculation(

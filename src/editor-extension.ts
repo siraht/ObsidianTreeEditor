@@ -33,6 +33,14 @@ import type { LinkedFieldsLayout } from "./note-layouts.ts";
 import { parseListRow } from "./rows.ts";
 import { formatPropertyValue, parsePropertyValue } from "./schema.ts";
 
+declare global {
+  interface Window {
+    createEl<K extends keyof HTMLElementTagNameMap>(
+      tag: K,
+    ): HTMLElementTagNameMap[K];
+  }
+}
+
 const refreshLinkedProperties = StateEffect.define<string>();
 
 interface ViewDependencies {
@@ -142,7 +150,10 @@ export interface LinkedPropertiesExtensionOptions {
   mutations: PropertyMutationCoordinator;
   registry: LinkedPropertiesViewRegistry;
   sourcePath(view: EditorView): string | null;
-  schemasForSource(sourcePath: string): readonly PropertySchema[];
+  schemasForSource(
+    sourcePath: string,
+    targetPaths: ReadonlySet<string>,
+  ): readonly PropertySchema[];
   valuesForTarget(targetPath: string): Readonly<Record<string, unknown>>;
   materialize?(
     targetPath: string,
@@ -193,6 +204,13 @@ function rawControlValue(field: FieldData): PropertyValue | undefined {
 
 function stopEditorEvent(event: Event): void {
   event.stopPropagation();
+}
+
+function detachedElement<K extends keyof HTMLElementTagNameMap>(
+  document: Document,
+  tag: K,
+): HTMLElementTagNameMap[K] {
+  return document.win.createEl(tag);
 }
 
 interface FocusSelection {
@@ -268,7 +286,7 @@ class LinkedPropertyWidget extends WidgetType {
   toDOM(view: EditorView): HTMLElement {
     const document = view.dom.ownerDocument;
     const container = this.#createContainer(document);
-    const rail = document.createElement("span");
+    const rail = detachedElement(document, "span");
     rail.className = "tree-editor-linked-properties__rail";
     if (this.#data.layout === "table") this.#configureTable(container, rail);
     container.append(rail);
@@ -281,7 +299,7 @@ class LinkedPropertyWidget extends WidgetType {
   }
 
   #createContainer(document: Document): HTMLElement {
-    const container = document.createElement("span");
+    const container = detachedElement(document, "span");
     container.className = `tree-editor-linked-properties tree-editor-linked-properties--${this.#data.layout}`;
     container.contentEditable = "false";
     container.setAttribute("role", "group");
@@ -342,7 +360,7 @@ class LinkedPropertyWidget extends WidgetType {
   }
 
   #createTarget(document: Document): HTMLElement {
-    const target = document.createElement("span");
+    const target = detachedElement(document, "span");
     target.className = "tree-editor-linked-properties__target";
     target.textContent = this.#data.target.name;
     target.title = this.#data.target.path;
@@ -350,7 +368,7 @@ class LinkedPropertyWidget extends WidgetType {
   }
 
   #createChooser(document: Document): HTMLElement {
-    const choose = document.createElement("button");
+    const choose = detachedElement(document, "button");
     choose.type = "button";
     choose.className = "tree-editor-linked-properties__choose";
     choose.textContent = "Fields";
@@ -371,16 +389,16 @@ class LinkedPropertyWidget extends WidgetType {
   }
 
   #createField(document: Document, field: FieldData): HTMLElement {
-    const wrapper = document.createElement("span");
+    const wrapper = detachedElement(document, "span");
     const state = fieldState(field);
-    wrapper.className = `tree-editor-linked-properties__field tree-editor-linked-properties__field--${state}`;
+    wrapper.className = `tree-editor-linked-properties__field tree-editor-linked-properties__field--${state}${field.calculated ? " tree-editor-linked-properties__field--calculated" : ""}`;
     wrapper.setAttribute("role", "group");
     wrapper.setAttribute("aria-label", `${field.schema.label} field`);
     wrapper.title =
       field.calculationError ??
       `${this.#data.target.path} — ${field.schema.label}: ${field.displayValue}`;
 
-    const label = document.createElement("span");
+    const label = detachedElement(document, "span");
     label.className = "tree-editor-linked-properties__label";
     label.textContent = field.schema.label;
     wrapper.append(label);
@@ -398,7 +416,7 @@ class LinkedPropertyWidget extends WidgetType {
       "input",
       "change",
       "click",
-    ]) {
+    ] as const) {
       control.addEventListener(eventName, stopEditorEvent);
     }
     wrapper.append(control);
@@ -411,7 +429,7 @@ class LinkedPropertyWidget extends WidgetType {
     field: FieldData,
     state: ReturnType<typeof fieldState>,
   ): HTMLElement {
-    const status = document.createElement("span");
+    const status = detachedElement(document, "span");
     status.className = `tree-editor-linked-properties__status tree-editor-linked-properties__status--${field.status.state}`;
     status.setAttribute("aria-live", "polite");
     if (field.status.state === "saving") {
@@ -446,7 +464,7 @@ class LinkedPropertyWidget extends WidgetType {
   }
 
   #createCalculated(document: Document, field: FieldData): HTMLElement {
-    const output = document.createElement("output");
+    const output = detachedElement(document, "output");
     output.className = "tree-editor-linked-properties__calculation";
     output.textContent = field.displayValue;
     output.setAttribute("aria-readonly", "true");
@@ -459,7 +477,7 @@ class LinkedPropertyWidget extends WidgetType {
     current: PropertyValue | undefined,
   ): HTMLElement {
     if (field.schema.allowUnset === false) {
-      const checkbox = document.createElement("input");
+      const checkbox = detachedElement(document, "input");
       checkbox.type = "checkbox";
       checkbox.checked = current === true;
       checkbox.addEventListener("change", () => {
@@ -467,13 +485,13 @@ class LinkedPropertyWidget extends WidgetType {
       });
       return checkbox;
     }
-    const select = document.createElement("select");
+    const select = detachedElement(document, "select");
     for (const [value, label] of [
       ["", "Unset"],
       ["true", "Yes"],
       ["false", "No"],
-    ]) {
-      select.append(new Option(label, value));
+    ] as const) {
+      this.#appendOption(select, value, label, false);
     }
     select.value = current === undefined ? "" : String(current);
     select.addEventListener("change", () => {
@@ -491,7 +509,7 @@ class LinkedPropertyWidget extends WidgetType {
     field: FieldData,
     current: PropertyValue | undefined,
   ): HTMLElement {
-    const multi = document.createElement("span");
+    const multi = detachedElement(document, "span");
     multi.className = "tree-editor-linked-properties__multi";
     const pickerKey = JSON.stringify([this.#data.widgetId, field.schema.key]);
     const persisted = Array.isArray(current) ? current : [];
@@ -513,7 +531,7 @@ class LinkedPropertyWidget extends WidgetType {
     field: FieldData,
     values: ReadonlySet<string>,
   ): HTMLButtonElement {
-    const summary = document.createElement("button");
+    const summary = detachedElement(document, "button");
     summary.type = "button";
     summary.className = "tree-editor-linked-properties__multi-trigger";
     this.#updateMultiSummary(summary, field, values);
@@ -523,7 +541,7 @@ class LinkedPropertyWidget extends WidgetType {
   }
 
   #multiPanel(document: Document, context: MultiPickerContext): HTMLElement {
-    const panel = document.createElement("span");
+    const panel = detachedElement(document, "span");
     panel.className = "tree-editor-linked-properties__multi-panel";
     panel.setAttribute("popover", "auto");
     panel.setAttribute("role", "dialog");
@@ -571,8 +589,8 @@ class LinkedPropertyWidget extends WidgetType {
     context: MultiPickerContext,
     option: PropertyOption,
   ): HTMLElement {
-    const label = document.createElement("label");
-    const checkbox = document.createElement("input");
+    const label = detachedElement(document, "label");
+    const checkbox = detachedElement(document, "input");
     checkbox.type = "checkbox";
     checkbox.checked = context.values.has(option.value);
     checkbox.addEventListener("change", () => {
@@ -661,7 +679,7 @@ class LinkedPropertyWidget extends WidgetType {
     field: FieldData,
     current: PropertyValue | undefined,
   ): HTMLElement {
-    const select = document.createElement("select");
+    const select = detachedElement(document, "select");
     const currentValue = typeof current === "string" ? current : undefined;
     if (field.schema.allowUnset !== false)
       this.#appendOption(select, "", "Unset", false);
@@ -699,7 +717,7 @@ class LinkedPropertyWidget extends WidgetType {
     label: string,
     selected: boolean,
   ): HTMLOptionElement {
-    const option = select.ownerDocument.createElement("option");
+    const option = detachedElement(select.ownerDocument, "option");
     option.value = value;
     option.textContent = label;
     option.selected = selected;
@@ -712,7 +730,7 @@ class LinkedPropertyWidget extends WidgetType {
     field: FieldData,
     current: PropertyValue | undefined,
   ): HTMLElement {
-    const input = document.createElement("input");
+    const input = detachedElement(document, "input");
     input.type =
       field.schema.kind === "date"
         ? "date"
@@ -1032,8 +1050,14 @@ function buildDecorations(
     return { decorations: Decoration.none, sourcePath, targets };
   }
 
-  const schemas = options.schemasForSource(sourcePath);
   const excluded = excludedLines(view.state.doc);
+  const schemaTargets = linkedTargetsForDocument(
+    view.state.doc,
+    sourcePath,
+    options,
+    excluded,
+  );
+  const schemas = options.schemasForSource(sourcePath, schemaTargets);
   const ranges: Range<Decoration>[] = [];
   const visitedLines = new Set<number>();
   for (const visible of view.visibleRanges) {
@@ -1047,6 +1071,24 @@ function buildDecorations(
   }
 
   return { decorations: Decoration.set(ranges, true), sourcePath, targets };
+}
+
+function linkedTargetsForDocument(
+  document: Text,
+  sourcePath: string,
+  options: LinkedPropertiesExtensionOptions,
+  excluded: ReadonlySet<number>,
+): Set<string> {
+  const targets = new Set<string>();
+  for (let lineNumber = 1; lineNumber <= document.lines; lineNumber += 1) {
+    if (excluded.has(lineNumber)) continue;
+    const line = document.line(lineNumber);
+    const row = parseListRow(line.text, line.from);
+    if (row === null) continue;
+    const resolved = resolveSingleRowTarget(row, sourcePath, options.resolver);
+    if (resolved !== null) targets.add(resolved.target.path);
+  }
+  return targets;
 }
 
 interface DecorationContext {

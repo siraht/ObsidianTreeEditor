@@ -114,6 +114,12 @@ const SCENARIO_CONTRACTS: Record<
 const dom = new JSDOM("<!doctype html><html><body></body></html>", {
   pretendToBeVisual: true,
 });
+Object.defineProperty(dom.window.document, "win", { value: dom.window });
+Object.assign(dom.window, {
+  createEl(tag: string) {
+    return dom.window.document.createElement(tag);
+  },
+});
 Object.assign(globalThis, {
   window: dom.window,
   document: dom.window.document,

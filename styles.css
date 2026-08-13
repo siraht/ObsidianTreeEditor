@@ -220,9 +220,7 @@ input.tree-editor-linked-properties__control[type="checkbox"] {
   white-space: nowrap;
 }
 
-.tree-editor-linked-properties__field:has(
-    .tree-editor-linked-properties__calculation
-  )
+.tree-editor-linked-properties__field--calculated
   .tree-editor-linked-properties__label::after {
   color: var(--text-faint);
   content: "ƒ";
@@ -339,7 +337,7 @@ input.tree-editor-linked-properties__control[type="checkbox"] {
   border-color: var(--background-modifier-border-hover);
 }
 
-.tree-editor-field-chooser__layout-choice:has(input:checked) {
+.tree-editor-field-chooser__layout-choice.is-selected {
   background: var(--background-modifier-hover);
   border-color: var(--interactive-accent);
 }
