@@ -30,19 +30,16 @@
     "python_test_runner": null,
     "source_paths": [
       ".",
-      "scripts",
       "src"
     ],
     "start_command": null,
     "test_files": [
       "src/control-value.test.ts",
       "src/editor-extension.component.test.ts",
-      "src/editor-extension.gauntlet.test.ts",
       "src/memory-store.test.ts",
       "src/mutation-controller.test.ts",
       "src/note-fields.test.ts",
       "src/note-layouts.test.ts",
-      "src/rows.gauntlet.test.ts",
       "src/rows.test.ts",
       "src/schema.test.ts",
       "tests/aqg-browser/aqg-smoke.spec.mjs"
@@ -55,12 +52,6 @@
   },
   "gaps": [
     {
-      "code": "acceptance-applicability-drift",
-      "message": "Gherkin features now exist but acceptance mutation remains marked not applicable in quality/project.json.",
-      "next_step": "Refresh the protected project model during policy maintenance, then run `qg acceptance lint` and `qg acceptance mutate`.",
-      "severity": "blocker"
-    },
-    {
       "code": "authoritative-ci-missing",
       "message": "The repository has no generated authoritative quality workflow.",
       "next_step": "Install and protect .github/workflows/quality-gauntlet.yml, or implement an equivalent clean-CI workflow on the hosting platform.",
@@ -70,6 +61,18 @@
       "code": "acceptance-bootstrap",
       "message": "A behavioral surface is configured but no project-specific acceptance test was detected.",
       "next_step": "Use `qg new feature Product.Feature`, implement narrow step adapters or Playwright journeys through the real application boundary, and connect each scenario to an active feature specification.",
+      "severity": "review"
+    },
+    {
+      "code": "missing-product-contract",
+      "message": "No project-specific active feature specification exists yet.",
+      "next_step": "Create the smallest durable behavior contract with `qg new spec Product.Feature` and review it before implementation.",
+      "severity": "review"
+    },
+    {
+      "code": "product-context-placeholder",
+      "message": "KEYSTONE.md still contains generated product-context instructions rather than the actual product boundaries.",
+      "next_step": "Define purpose, users, executable surfaces, shared behavior, and natural feature namespaces; have the product owner review the result.",
       "severity": "review"
     },
     {
@@ -85,13 +88,13 @@
       "severity": "info"
     }
   ],
-  "generated_at": "2026-08-13T05:30:03+00:00",
+  "generated_at": "2026-08-13T05:27:49+00:00",
   "generated_by": "agent-quality-gauntlet/2.0.0",
   "mode": "adopt",
   "next_action": {
-    "code": "acceptance-applicability-drift",
-    "message": "Gherkin features now exist but acceptance mutation remains marked not applicable in quality/project.json.",
-    "next_step": "Refresh the protected project model during policy maintenance, then run `qg acceptance lint` and `qg acceptance mutate`.",
+    "code": "authoritative-ci-missing",
+    "message": "The repository has no generated authoritative quality workflow.",
+    "next_step": "Install and protect .github/workflows/quality-gauntlet.yml, or implement an equivalent clean-CI workflow on the hosting platform.",
     "severity": "blocker"
   },
   "next_commands": [
@@ -121,7 +124,7 @@
     {
       "command": "python3 quality/qg.py new spec Product.Feature",
       "id": "intent",
-      "status": "complete",
+      "status": "needs_review",
       "title": "Define product intent"
     },
     {
@@ -163,9 +166,7 @@
   ],
   "state": {
     "acceptance_present": false,
-    "active_specs": [
-      "feature-spec/ObsidianTreeEditor.LinkedProperties.md"
-    ],
+    "active_specs": [],
     "agent_integrations": true,
     "ci_present": false,
     "codeowners_placeholder": false,
@@ -181,16 +182,12 @@
       "src",
       "tests"
     ],
-    "gherkin_features": [
-      "features/obsidiantreeeditor-linkedproperties.feature"
-    ],
+    "gherkin_features": [],
     "golden_configured": false,
     "js_lock": true,
-    "keystone_placeholder": false,
+    "keystone_placeholder": true,
     "python_lock": false,
-    "qa_procedures": [
-      "qa/procedures/obsidiantreeeditor-linkedproperties.md"
-    ],
+    "qa_procedures": [],
     "stacks": {
       "css": true,
       "html": false,
@@ -200,11 +197,11 @@
     },
     "todo_specs": []
   },
-  "state_fingerprint": "0b11109b90d0624caef97343cf34b866258accc062a2a3b3bb386004e96ede34",
+  "state_fingerprint": "ae31c695bc718b5dd6db4f7a3ab62d37bf7d6eca8872a23e4a799e0ee4a46fa0",
   "summary": {
-    "blockers": 2,
+    "blockers": 1,
     "info": 2,
     "ready_for_guarded_use": false,
-    "review": 1
+    "review": 3
   }
 }
