@@ -1,0 +1,3 @@
+name = "quality-verifier"
+description = "Independent read-only verification of AQG evidence and behavior contracts"
+model = "default"

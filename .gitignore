@@ -3,3 +3,24 @@ dist/
 coverage/
 *.tsbuildinfo
 .DS_Store
+
+# Agent Quality Gauntlet
+.aqg/
+.coverage
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.venv/
+venv/
+.yarn/
+.pnp.*
+quality/tools/js/node_modules/
+quality/tools/python/.venv/
+playwright-report/
+test-results/
+htmlcov/
+mutants/

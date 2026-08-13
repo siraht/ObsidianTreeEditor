@@ -1,0 +1,207 @@
+{
+  "detected": {
+    "build_command": [
+      "bun",
+      "run",
+      "build"
+    ],
+    "css": true,
+    "css_paths": [
+      "."
+    ],
+    "frameworks": [
+      "vite",
+      "vitest"
+    ],
+    "html": false,
+    "html_paths": [],
+    "javascript": true,
+    "js_test_runner": "vitest",
+    "name": "obsidian-tree-editor",
+    "notes": [],
+    "package_manager": "bun",
+    "package_scripts": {
+      "build": "vite build --config vite.config.ts",
+      "test": "vitest run src",
+      "typecheck": "tsc -p tsconfig.json --pretty false"
+    },
+    "python": false,
+    "python_manager": null,
+    "python_test_runner": null,
+    "source_paths": [
+      ".",
+      "src"
+    ],
+    "start_command": null,
+    "test_files": [
+      "src/control-value.test.ts",
+      "src/editor-extension.component.test.ts",
+      "src/memory-store.test.ts",
+      "src/mutation-controller.test.ts",
+      "src/note-fields.test.ts",
+      "src/note-layouts.test.ts",
+      "src/rows.test.ts",
+      "src/schema.test.ts",
+      "tests/aqg-browser/aqg-smoke.spec.mjs"
+    ],
+    "test_paths": [
+      "src",
+      "tests"
+    ],
+    "typescript": true
+  },
+  "gaps": [
+    {
+      "code": "authoritative-ci-missing",
+      "message": "The repository has no generated authoritative quality workflow.",
+      "next_step": "Install and protect .github/workflows/quality-gauntlet.yml, or implement an equivalent clean-CI workflow on the hosting platform.",
+      "severity": "blocker"
+    },
+    {
+      "code": "acceptance-bootstrap",
+      "message": "A behavioral surface is configured but no project-specific acceptance test was detected.",
+      "next_step": "Use `qg new feature Product.Feature`, implement narrow step adapters or Playwright journeys through the real application boundary, and connect each scenario to an active feature specification.",
+      "severity": "review"
+    },
+    {
+      "code": "missing-product-contract",
+      "message": "No project-specific active feature specification exists yet.",
+      "next_step": "Create the smallest durable behavior contract with `qg new spec Product.Feature` and review it before implementation.",
+      "severity": "review"
+    },
+    {
+      "code": "product-context-placeholder",
+      "message": "KEYSTONE.md still contains generated product-context instructions rather than the actual product boundaries.",
+      "next_step": "Define purpose, users, executable surfaces, shared behavior, and natural feature namespaces; have the product owner review the result.",
+      "severity": "review"
+    },
+    {
+      "code": "contracts-not-configured",
+      "message": "No contract-test directory was detected.",
+      "next_step": "Add tests/contracts when the project owns an API, event, file format, database, or third-party boundary.",
+      "severity": "info"
+    },
+    {
+      "code": "golden-not-configured",
+      "message": "Golden sessions are not enabled because no scenarios.json is configured.",
+      "next_step": "Enable them only for complex stable traces; copy quality/golden/scenarios.example.json after reading `qg guidance golden-session-testing`.",
+      "severity": "info"
+    }
+  ],
+  "generated_at": "2026-08-13T05:27:49+00:00",
+  "generated_by": "agent-quality-gauntlet/2.0.0",
+  "mode": "adopt",
+  "next_action": {
+    "code": "authoritative-ci-missing",
+    "message": "The repository has no generated authoritative quality workflow.",
+    "next_step": "Install and protect .github/workflows/quality-gauntlet.yml, or implement an equivalent clean-CI workflow on the hosting platform.",
+    "severity": "blocker"
+  },
+  "next_commands": [
+    "python3 quality/qg.py tools install",
+    "python3 quality/qg.py new spec Product.Feature",
+    "python3 quality/qg.py guidance test-strategy",
+    "python3 quality/qg.py new feature Product.Feature",
+    "python3 quality/qg.py doctor --strict-tools",
+    "python3 quality/qg.py conformance --tools",
+    "python3 quality/qg.py check-risk --keep-going",
+    "python3 quality/qg.py review --write"
+  ],
+  "required_human_input": [
+    "Confirm the real product context and active behavior contracts.",
+    "Review Gherkin scenarios and QA procedures for critical user journeys.",
+    "Assign real code owners and enable protected-branch requirements.",
+    "Approve expected-output, dependency, policy, waiver, and release changes at the resolved risk level."
+  ],
+  "schema_version": 2,
+  "stages": [
+    {
+      "command": "python3 quality/qg.py tools install",
+      "id": "toolchains",
+      "status": "complete",
+      "title": "Lock checker toolchains"
+    },
+    {
+      "command": "python3 quality/qg.py new spec Product.Feature",
+      "id": "intent",
+      "status": "needs_review",
+      "title": "Define product intent"
+    },
+    {
+      "command": "python3 quality/qg.py guidance test-strategy",
+      "id": "tests",
+      "status": "complete",
+      "title": "Establish executable tests"
+    },
+    {
+      "command": "python3 quality/qg.py new feature Product.Feature",
+      "id": "acceptance",
+      "status": "needs_review",
+      "title": "Connect observable behavior"
+    },
+    {
+      "command": "python3 quality/qg.py doctor --strict-tools",
+      "id": "governance",
+      "status": "blocked",
+      "title": "Protect the control plane"
+    },
+    {
+      "command": "python3 quality/qg.py conformance --tools",
+      "id": "proof",
+      "status": "pending",
+      "title": "Prove the gauntlet"
+    },
+    {
+      "command": "python3 quality/qg.py check-risk --keep-going",
+      "id": "first-run",
+      "status": "pending",
+      "title": "Generate current evidence"
+    },
+    {
+      "command": "python3 quality/qg.py review --write",
+      "id": "review",
+      "status": "pending",
+      "title": "Generate review packet"
+    }
+  ],
+  "state": {
+    "acceptance_present": false,
+    "active_specs": [],
+    "agent_integrations": true,
+    "ci_present": false,
+    "codeowners_placeholder": false,
+    "contracts_present": false,
+    "detected_stacks": {
+      "css": true,
+      "html": false,
+      "javascript": true,
+      "python": false,
+      "typescript": true
+    },
+    "detected_test_paths": [
+      "src",
+      "tests"
+    ],
+    "gherkin_features": [],
+    "golden_configured": false,
+    "js_lock": true,
+    "keystone_placeholder": true,
+    "python_lock": false,
+    "qa_procedures": [],
+    "stacks": {
+      "css": true,
+      "html": false,
+      "javascript": true,
+      "python": false,
+      "typescript": true
+    },
+    "todo_specs": []
+  },
+  "state_fingerprint": "ae31c695bc718b5dd6db4f7a3ab62d37bf7d6eca8872a23e4a799e0ee4a46fa0",
+  "summary": {
+    "blockers": 1,
+    "info": 2,
+    "ready_for_guarded_use": false,
+    "review": 3
+  }
+}

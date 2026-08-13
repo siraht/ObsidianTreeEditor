@@ -1,0 +1,28 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "command": "python3 \"$(git rev-parse --show-toplevel)/quality/qg.py\" hook-pretool",
+            "timeout": 30,
+            "type": "command"
+          }
+        ],
+        "matcher": "Bash|Edit|Write|apply_patch|mcp__.*"
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "command": "python3 \"$(git rev-parse --show-toplevel)/quality/qg.py\" hook-stop",
+            "timeout": 600,
+            "type": "command"
+          }
+        ],
+        "matcher": ""
+      }
+    ]
+  }
+}

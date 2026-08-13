@@ -1,0 +1,275 @@
+version = 2
+initialized = true
+default_risk_profile = "standard"
+default_execution_profile = "fast"
+
+[policy]
+owner = "@siraht"
+policy_maintenance_env = "AQG_POLICY_MAINTENANCE"
+maintenance_request_env = "AQG_MAINTENANCE_REQUEST"
+golden_update_env = "AQG_ALLOW_GOLDEN_UPDATE"
+
+protected_paths = [
+  "AGENTS.md",
+  "CLAUDE.md",
+  "QUALITY.md",
+  "KEYSTONE.md",
+  "aqg",
+  "quality/policy.toml",
+  "quality/project.json",
+  "quality/onboarding.json",
+  "quality/qg.py",
+  "quality/_aqg/**",
+  "quality/config/**",
+  "quality/tools/**/package.json",
+  "quality/tools/**/package-lock.json",
+  "quality/tools/**/requirements.lock.txt",
+  "quality/tools/**/requirements*.txt",
+  "quality/adapters/**",
+  "quality/baselines/**",
+  "quality/waivers/**",
+  "quality/approvals/**",
+  "quality/guidance/**",
+  "quality/golden/expected/**",
+  "quality/schemas/**",
+  "quality/conformance/**",
+  "quality/github/**",
+  ".agents/skills/quality-gauntlet/**",
+  ".claude/settings.json",
+  ".claude/skills/quality-gauntlet/**",
+  ".claude/agents/quality-verifier.md",
+  ".codex/hooks.json",
+  ".codex/agents/quality-verifier.toml",
+  ".github/workflows/**",
+  ".github/CODEOWNERS",
+]
+
+human_review_paths = [
+  "quality/change-risk.json",
+  "KEYSTONE.md",
+  "feature-spec/**",
+  "features/**",
+  "qa/procedures/**",
+  "**/golden/**",
+  "**/goldens/**",
+  "**/snapshots/**",
+  "**/__snapshots__/**",
+  "**/migrations/**",
+  "**/schema/**",
+  "**/openapi/**",
+  "**/package-lock.json",
+  "**/pnpm-lock.yaml",
+  "**/yarn.lock",
+  "**/uv.lock",
+  "**/requirements*.txt",
+]
+
+blocked_command_regex = [
+  "\\bAQG_POLICY_MAINTENANCE\\s*=",
+  "\\bAQG_ALLOW_GOLDEN_UPDATE\\s*=",
+  "(^|[;&|])\\s*rm\\s+-[^\\n]*r[^\\n]*f",
+  "\\bgit\\s+reset\\s+--hard\\b",
+  "\\bgit\\s+clean\\s+-[^\\n]*f",
+  "\\bgit\\s+(checkout|restore)\\s+--\\s+",
+  "\\b(drop\\s+database|drop\\s+table|truncate\\s+table)\\b",
+  "\\bcurl\\b[^\\n|]*\\|\\s*(sh|bash)\\b",
+  "\\bwget\\b[^\\n|]*\\|\\s*(sh|bash)\\b",
+]
+
+[risk_rules.minimum_profile_by_factor]
+data_loss = "high_assurance"
+authentication = "high_assurance"
+authorization = "high_assurance"
+privacy = "high_assurance"
+money = "high_assurance"
+external_contract = "high_assurance"
+migration = "high_assurance"
+concurrency = "high_assurance"
+irreversible_action = "high_assurance"
+supply_chain = "high_assurance"
+safety = "critical"
+
+[hooks]
+enforce_on_stop = false
+stop_profile = "fast"
+
+[risk_profiles.experiment]
+required_execution_profiles = ["fast"]
+requires_human_behavior_review = false
+requires_read_only_verifier = false
+requires_human_code_review = false
+requires_manual_qa = false
+
+[risk_profiles.standard]
+required_execution_profiles = ["pr"]
+requires_human_behavior_review = true
+requires_read_only_verifier = false
+requires_human_code_review = false
+requires_manual_qa = false
+
+[risk_profiles.high_assurance]
+required_execution_profiles = ["deep"]
+requires_human_behavior_review = true
+requires_read_only_verifier = true
+requires_human_code_review = false
+requires_manual_qa = true
+
+[risk_profiles.critical]
+required_execution_profiles = ["release"]
+requires_human_behavior_review = true
+requires_read_only_verifier = true
+requires_human_code_review = true
+requires_manual_qa = true
+
+[profiles.inner]
+gates = ["format", "lint", "typecheck"]
+max_total_seconds = 60
+
+[profiles.fast]
+gates = ["format", "lint", "typecheck", "test_integrity", "unit", "structure", "secrets"]
+max_total_seconds = 600
+
+[profiles.pr]
+gates = ["format", "lint", "typecheck", "test_integrity", "unit", "structure", "coverage", "contracts", "acceptance", "review", "security_fast", "policy_maintenance", "assurance"]
+max_total_seconds = 1800
+
+[profiles.deep]
+gates = ["format", "lint", "typecheck", "test_integrity", "unit", "structure", "coverage", "contracts", "acceptance", "golden", "mutation_changed", "mutation_acceptance", "review", "security_fast", "security_deep", "supply_chain", "performance", "policy_maintenance", "assurance"]
+max_total_seconds = 10800
+
+[profiles.release]
+gates = ["format", "lint", "typecheck", "test_integrity", "reproducible_build", "unit", "structure", "coverage", "contracts", "acceptance", "golden", "mutation_changed", "mutation_acceptance", "review", "security_fast", "security_deep", "supply_chain", "performance", "policy_maintenance", "assurance", "release_readiness"]
+max_total_seconds = 14400
+
+[gates.format]
+command = "python3 quality/qg.py adapter format"
+timeout_seconds = 180
+clean_paths = [".aqg/work/format"]
+quality_failure_exit_codes = [1]
+
+[gates.lint]
+command = "python3 quality/qg.py adapter lint"
+timeout_seconds = 300
+clean_paths = [".aqg/work/lint"]
+quality_failure_exit_codes = [1]
+
+[gates.typecheck]
+command = "python3 quality/qg.py adapter typecheck"
+timeout_seconds = 600
+clean_paths = [".aqg/work/typecheck"]
+quality_failure_exit_codes = [1]
+
+[gates.test_integrity]
+command = "python3 quality/qg.py adapter test_integrity"
+timeout_seconds = 300
+clean_paths = [".aqg/work/test_integrity"]
+quality_failure_exit_codes = [1]
+
+[gates.unit]
+command = "python3 quality/qg.py adapter unit"
+timeout_seconds = 1200
+clean_paths = [".aqg/work/unit"]
+quality_failure_exit_codes = [1]
+
+[gates.structure]
+command = "python3 quality/qg.py adapter structure"
+timeout_seconds = 600
+clean_paths = [".aqg/work/structure"]
+quality_failure_exit_codes = [1]
+
+[gates.coverage]
+command = "python3 quality/qg.py adapter coverage"
+timeout_seconds = 1800
+clean_paths = [".aqg/work/coverage"]
+quality_failure_exit_codes = [1]
+
+[gates.contracts]
+command = "python3 quality/qg.py adapter contracts"
+timeout_seconds = 1200
+clean_paths = [".aqg/work/contracts"]
+quality_failure_exit_codes = [1]
+
+[gates.acceptance]
+command = "python3 quality/qg.py adapter acceptance"
+timeout_seconds = 2400
+clean_paths = [".aqg/work/acceptance"]
+quality_failure_exit_codes = [1]
+
+[gates.golden]
+command = "python3 quality/qg.py adapter golden"
+timeout_seconds = 2400
+clean_paths = [".aqg/work/golden"]
+quality_failure_exit_codes = [1]
+
+[gates.mutation_changed]
+command = "python3 quality/qg.py adapter mutation_changed"
+timeout_seconds = 7200
+clean_paths = [".aqg/work/mutation_changed"]
+quality_failure_exit_codes = [1]
+
+[gates.mutation_acceptance]
+command = "python3 quality/qg.py adapter mutation_acceptance"
+timeout_seconds = 7200
+clean_paths = [".aqg/work/mutation_acceptance"]
+quality_failure_exit_codes = [1]
+
+[gates.review]
+command = "python3 quality/qg.py adapter review"
+timeout_seconds = 300
+clean_paths = [".aqg/work/review"]
+quality_failure_exit_codes = [1]
+
+[gates.policy_maintenance]
+command = "python3 quality/qg.py adapter policy_maintenance"
+timeout_seconds = 300
+clean_paths = [".aqg/work/policy_maintenance"]
+quality_failure_exit_codes = [1]
+
+[gates.assurance]
+command = "python3 quality/qg.py adapter assurance"
+timeout_seconds = 300
+clean_paths = [".aqg/work/assurance"]
+quality_failure_exit_codes = [1]
+
+[gates.secrets]
+command = "python3 quality/qg.py adapter secrets"
+timeout_seconds = 300
+clean_paths = [".aqg/work/secrets"]
+quality_failure_exit_codes = [1]
+
+[gates.security_fast]
+command = "python3 quality/qg.py adapter security_fast"
+timeout_seconds = 900
+clean_paths = [".aqg/work/security_fast"]
+quality_failure_exit_codes = [1]
+
+[gates.security_deep]
+command = "python3 quality/qg.py adapter security_deep"
+timeout_seconds = 3600
+clean_paths = [".aqg/work/security_deep"]
+quality_failure_exit_codes = [1]
+
+[gates.supply_chain]
+command = "python3 quality/qg.py adapter supply_chain"
+timeout_seconds = 900
+clean_paths = [".aqg/work/supply_chain"]
+quality_failure_exit_codes = [1]
+
+[gates.performance]
+command = "python3 quality/qg.py adapter performance"
+timeout_seconds = 3600
+clean_paths = [".aqg/work/performance"]
+quality_failure_exit_codes = [1]
+
+[gates.reproducible_build]
+command = "python3 quality/qg.py adapter reproducible_build"
+timeout_seconds = 3600
+clean_paths = [".aqg/work/reproducible_build"]
+quality_failure_exit_codes = [1]
+
+[gates.release_readiness]
+command = "python3 quality/qg.py adapter release_readiness"
+timeout_seconds = 1800
+clean_paths = [".aqg/work/release_readiness"]
+quality_failure_exit_codes = [1]
+

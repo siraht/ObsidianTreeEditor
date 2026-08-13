@@ -1,0 +1,304 @@
+{
+  "assurance": {
+    "rehearsal_command": [
+      "bun",
+      "scripts/assurance-rehearsal.ts",
+      "{output}"
+    ],
+    "timeout_seconds": 120
+  },
+  "acceptance_command": [
+    "bun",
+    "scripts/acceptance-runner.ts"
+  ],
+  "acceptance_mutation": {
+    "command": [
+      "bun",
+      "scripts/acceptance-runner.ts",
+      "{feature_json}"
+    ],
+    "require_boundary_trace": true,
+    "timeout_seconds": 60
+  },
+  "enforcement": {
+    "base_ref": "agent/gauntlet-control-v2",
+    "existing_debt_must_not_increase": true,
+    "mode": "adopt",
+    "new_code_must_meet_current_policy": true,
+    "scope": "changed",
+    "stage": "ratchet"
+  },
+  "frameworks": [
+    "vite",
+    "vitest"
+  ],
+  "gates": {
+    "acceptance": {
+      "applicable": true,
+      "reason": "No web surface, Gherkin feature, or acceptance-test directory was detected."
+    },
+    "contracts": {
+      "applicable": false,
+      "reason": "No contract-test directory was detected; add tests/contracts or mark a project command."
+    },
+    "coverage": {
+      "applicable": true,
+      "reason": "No coverable production source was detected."
+    },
+    "format": {
+      "applicable": true,
+      "reason": "No supported source files were detected."
+    },
+    "golden": {
+      "applicable": false,
+      "reason": "No quality/golden/scenarios.json is configured."
+    },
+    "lint": {
+      "applicable": true,
+      "reason": "No supported source files were detected."
+    },
+    "mutation_acceptance": {
+      "applicable": false,
+      "reason": "No Gherkin Examples-based acceptance specifications were detected."
+    },
+    "mutation_changed": {
+      "applicable": true,
+      "reason": "No mutable production source was detected."
+    },
+    "performance": {
+      "applicable": false,
+      "reason": "No runnable web surface was detected."
+    },
+    "release_readiness": {
+      "applicable": true,
+      "reason": "Release evidence is always applicable."
+    },
+    "reproducible_build": {
+      "applicable": true,
+      "reason": "No deterministic build command was detected."
+    },
+    "review": {
+      "applicable": true,
+      "reason": "Review analysis is always applicable."
+    },
+    "secrets": {
+      "applicable": true,
+      "reason": "Secret scanning is always applicable."
+    },
+    "security_deep": {
+      "applicable": true,
+      "reason": "No supported dependency or source ecosystem was detected."
+    },
+    "security_fast": {
+      "applicable": true,
+      "reason": "No supported dependency or source ecosystem was detected."
+    },
+    "structure": {
+      "applicable": true,
+      "reason": "No JavaScript/TypeScript/Python production source was detected."
+    },
+    "supply_chain": {
+      "applicable": true,
+      "reason": "No supported JavaScript or Python dependency ecosystem was detected."
+    },
+    "test_integrity": {
+      "applicable": true,
+      "reason": "No JavaScript/TypeScript/Python production source was detected."
+    },
+    "typecheck": {
+      "applicable": true,
+      "reason": "No TypeScript or Python source was detected."
+    },
+    "unit": {
+      "applicable": true,
+      "reason": "No JavaScript/TypeScript/Python production source was detected."
+    }
+  },
+  "generated_by": "agent-quality-gauntlet/2.0.0",
+  "javascript": {
+    "build_command": [
+      "bun",
+      "run",
+      "build"
+    ],
+    "collect_command": [
+      "$AQG_JS_BIN/vitest",
+      "list",
+      "--config",
+      "quality/tools/js/config/vitest.config.mjs"
+    ],
+    "coverage_command": [
+      "$AQG_JS_BIN/vitest",
+      "run",
+      "--coverage",
+      "--config",
+      "quality/tools/js/config/vitest.config.mjs"
+    ],
+    "package_manager": "bun",
+    "test_runner": "vitest",
+    "unit_command": [
+      "bun",
+      "run",
+      "test"
+    ]
+  },
+  "name": "obsidian-tree-editor",
+  "notes": [],
+  "paths": {
+    "css": [
+      "."
+    ],
+    "exclude": [
+      ".git/**",
+      ".aqg/**",
+      ".venv/**",
+      "venv/**",
+      ".tox/**",
+      "node_modules/**",
+      ".yarn/**",
+      ".pnp.*",
+      "aqg",
+      "quality/qg.py",
+      "quality/tools/**",
+      "quality/_aqg/**",
+      "dist/**",
+      "build/**",
+      "coverage/**",
+      "htmlcov/**",
+      ".pytest_cache/**",
+      ".mypy_cache/**",
+      ".ruff_cache/**",
+      ".next/**",
+      ".nuxt/**",
+      ".svelte-kit/**",
+      "playwright-report/**",
+      "test-results/**",
+      "mutants/**"
+    ],
+    "html": [],
+    "source": [
+      "src"
+    ],
+    "tests": [
+      "scripts",
+      "src"
+    ]
+  },
+  "profile_thresholds": {
+    "deep": {
+      "coverage": {
+        "branches": 85,
+        "changed_lines": 95,
+        "functions": 90,
+        "lines": 90,
+        "statements": 90
+      },
+      "mutation": {
+        "maximum_survivors": 0,
+        "minimum_score": 85,
+        "minimum_selection_coverage": 90
+      },
+      "performance": {
+        "lighthouse_accessibility": 0.98,
+        "lighthouse_performance": 0.9
+      },
+      "structure": {
+        "max_crap": 8,
+        "max_cyclomatic_complexity": 8,
+        "max_function_lines": 40,
+        "max_nesting_depth": 4
+      }
+    },
+    "fast": {},
+    "pr": {},
+    "release": {
+      "coverage": {
+        "branches": 90,
+        "changed_lines": 95,
+        "functions": 95,
+        "lines": 95,
+        "statements": 95
+      },
+      "mutation": {
+        "maximum_survivors": 0,
+        "minimum_score": 90,
+        "minimum_selection_coverage": 95
+      },
+      "performance": {
+        "lighthouse_accessibility": 0.99,
+        "lighthouse_performance": 0.95
+      },
+      "structure": {
+        "max_crap": 5,
+        "max_cyclomatic_complexity": 5,
+        "max_function_lines": 30,
+        "max_nesting_depth": 3
+      }
+    }
+  },
+  "python": {
+    "collect_command": null,
+    "manager": null,
+    "mutation_max_changed_lines": 250,
+    "mutation_timeout_constant": 1.0,
+    "mutation_timeout_multiplier": 5.0,
+    "pytest_args": [
+      "--strict-config",
+      "--strict-markers",
+      "-ra"
+    ],
+    "source_paths": [
+      "src"
+    ],
+    "test_paths": [
+      "src"
+    ],
+    "test_runner": null,
+    "unit_command": null
+  },
+  "schema_version": 2,
+  "stacks": {
+    "css": true,
+    "html": false,
+    "javascript": true,
+    "python": false,
+    "typescript": true
+  },
+  "thresholds": {
+    "coverage": {
+      "allow_missing": false,
+      "branches": 75,
+      "changed_lines": 90,
+      "functions": 80,
+      "lines": 85,
+      "statements": 85
+    },
+    "mutation": {
+      "changed_only": true,
+      "maximum_survivors": 0,
+      "minimum_score": 70,
+      "minimum_selection_coverage": 80
+    },
+    "performance": {
+      "lighthouse_accessibility": 0.95,
+      "lighthouse_performance": 0.8,
+      "max_score_spread": 0.1,
+      "sample_count": 3,
+      "warmup_runs": 1
+    },
+    "security": {
+      "allow_unreviewed_ignores": false,
+      "audit_level": "high"
+    },
+    "structure": {
+      "max_crap": 15,
+      "max_cyclomatic_complexity": 10,
+      "max_function_lines": 50,
+      "max_nesting_depth": 4
+    }
+  },
+  "web": {
+    "base_url": "http://127.0.0.1:5173",
+    "start_command": null
+  }
+}
