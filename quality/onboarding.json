@@ -55,6 +55,12 @@
   },
   "gaps": [
     {
+      "code": "acceptance-applicability-drift",
+      "message": "Gherkin features now exist but acceptance mutation remains marked not applicable in quality/project.json.",
+      "next_step": "Refresh the protected project model during policy maintenance, then run `qg acceptance lint` and `qg acceptance mutate`.",
+      "severity": "blocker"
+    },
+    {
       "code": "authoritative-ci-missing",
       "message": "The repository has no generated authoritative quality workflow.",
       "next_step": "Install and protect .github/workflows/quality-gauntlet.yml, or implement an equivalent clean-CI workflow on the hosting platform.",
@@ -79,13 +85,13 @@
       "severity": "info"
     }
   ],
-  "generated_at": "2026-08-13T05:31:30+00:00",
+  "generated_at": "2026-08-13T05:30:03+00:00",
   "generated_by": "agent-quality-gauntlet/2.0.0",
   "mode": "adopt",
   "next_action": {
-    "code": "authoritative-ci-missing",
-    "message": "The repository has no generated authoritative quality workflow.",
-    "next_step": "Install and protect .github/workflows/quality-gauntlet.yml, or implement an equivalent clean-CI workflow on the hosting platform.",
+    "code": "acceptance-applicability-drift",
+    "message": "Gherkin features now exist but acceptance mutation remains marked not applicable in quality/project.json.",
+    "next_step": "Refresh the protected project model during policy maintenance, then run `qg acceptance lint` and `qg acceptance mutate`.",
     "severity": "blocker"
   },
   "next_commands": [
@@ -196,7 +202,7 @@
   },
   "state_fingerprint": "0b11109b90d0624caef97343cf34b866258accc062a2a3b3bb386004e96ede34",
   "summary": {
-    "blockers": 1,
+    "blockers": 2,
     "info": 2,
     "ready_for_guarded_use": false,
     "review": 1
