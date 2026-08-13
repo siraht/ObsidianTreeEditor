@@ -1,5 +1,6 @@
 import ELK from "elkjs/lib/elk.bundled.js";
 import type { TaskGraphEdge, TaskGraphNode } from "./task-graph.ts";
+import { resolveAssignment } from "./third-space-profiles.ts";
 
 export type CanvasLayoutMode = "dependency" | "hierarchy" | "timeline" | "manual";
 
@@ -37,36 +38,76 @@ function timelineMinute(node: TaskGraphNode, profileKey: string | null): number 
   return candidates.length ? Math.min(...candidates) : null;
 }
 
+function phaseStartMinute(profileKey: string): number {
+  const key = profileKey.toLocaleLowerCase();
+  if (key.includes("6_7") || key.includes("6-7")) return 6 * 60;
+  if (key.includes("7_9") || key.includes("7-9")) return 7 * 60;
+  if (key.includes("opening")) return 8 * 60;
+  if (key.includes("cleaning")) return 10 * 60;
+  if (key.includes("reopen")) return 11 * 60;
+  if (key.includes("midday")) return 12 * 60;
+  if (key.includes("closing")) return 20 * 60;
+  return 5 * 60;
+}
+
+function fallbackTimelineMinutes(
+  nodes: readonly TaskGraphNode[],
+  profileKey: string | null,
+): Map<string, number> {
+  if (profileKey === null) {
+    return new Map(nodes.map((node) => {
+      const candidates = Object.keys(node.occurrenceSchedules).map(phaseStartMinute);
+      const order = Object.values(node.assignments)
+        .filter((assignment) => assignment.included && assignment.order !== null)
+        .map((assignment) => assignment.order as number);
+      return [node.id, (candidates.length ? Math.min(...candidates) : 5 * 60) + (order.length ? Math.min(...order) * 2 : 0)];
+    }));
+  }
+  let cursor = phaseStartMinute(profileKey);
+  const fallback = new Map<string, number>();
+  const ordered = [...nodes].sort((left, right) => {
+    const leftOrder = resolveAssignment(left.assignments, profileKey).order ?? Number.MAX_SAFE_INTEGER;
+    const rightOrder = resolveAssignment(right.assignments, profileKey).order ?? Number.MAX_SAFE_INTEGER;
+    return leftOrder - rightOrder || left.title.localeCompare(right.title);
+  });
+  for (const node of ordered) {
+    if (!resolveAssignment(node.assignments, profileKey).included) continue;
+    fallback.set(node.id, cursor);
+    cursor += Math.max(3, node.handsOnMinutes ?? 3);
+  }
+  return fallback;
+}
+
 export function timelinePositions(
   nodes: readonly TaskGraphNode[],
   profileKey: string | null,
 ): Record<string, CanvasPoint> {
   const categoryOrder = [...new Set(nodes.map((node) => node.category))].sort();
-  const categoryIndex = new Map(categoryOrder.map((category, index) => [category, index]));
-  const rows = new Map<string, number>();
-  return Object.fromEntries(
-    [...nodes]
+  const fallback = fallbackTimelineMinutes(nodes, profileKey);
+  const minuteFor = (node: TaskGraphNode): number | null => timelineMinute(node, profileKey) ?? fallback.get(node.id) ?? null;
+  const positions: Record<string, CanvasPoint> = {};
+  let categoryTop = 90;
+  for (const category of categoryOrder) {
+    const laneEnds: number[] = [];
+    const categoryNodes = nodes
+      .filter((node) => node.category === category)
       .sort(
         (left, right) =>
-          (timelineMinute(left, profileKey) ?? Number.MAX_SAFE_INTEGER) -
-            (timelineMinute(right, profileKey) ?? Number.MAX_SAFE_INTEGER) ||
+          (minuteFor(left) ?? Number.MAX_SAFE_INTEGER) -
+            (minuteFor(right) ?? Number.MAX_SAFE_INTEGER) ||
           left.title.localeCompare(right.title),
-      )
-      .map((node) => {
-        const minute = timelineMinute(node, profileKey);
-        const bucket = `${node.category}:${minute ?? "unscheduled"}`;
-        const row = rows.get(bucket) ?? 0;
-        rows.set(bucket, row + 1);
-        const category = categoryIndex.get(node.category) ?? 0;
-        return [
-          node.id,
-          {
-            x: minute === null ? 3100 : Math.max(0, minute - 300) * 3.25 + 140,
-            y: category * 210 + row * (NODE_HEIGHT + 18) + 90,
-          },
-        ];
-      }),
-  );
+      );
+    for (const node of categoryNodes) {
+      const minute = minuteFor(node);
+      const x = minute === null ? 3100 : Math.max(0, minute - 300) * 3.25 + 140;
+      let lane = laneEnds.findIndex((end) => end + 18 <= x);
+      if (lane < 0) lane = laneEnds.length;
+      laneEnds[lane] = x + NODE_WIDTH;
+      positions[node.id] = { x, y: categoryTop + lane * (NODE_HEIGHT + 18) };
+    }
+    categoryTop += Math.max(1, laneEnds.length) * (NODE_HEIGHT + 18) + 54;
+  }
+  return positions;
 }
 
 function manualPositions(

@@ -46,6 +46,20 @@ function node(id: string, parentId: string | null = null, time: string | null = 
   };
 }
 
+function assignedNode(id: string, order: number): TaskGraphNode {
+  const value = node(id);
+  value.assignments.monday_closing = { included: true, order };
+  value.occurrenceSchedules.monday_closing = {
+    availableLocalTime: null,
+    targetLocalTime: null,
+    hardDeadlineLocalTime: null,
+    handsOnMinutes: value.handsOnMinutes,
+    elapsedMinutes: value.elapsedMinutes,
+    dependencyOccurrenceKeys: [],
+  };
+  return value;
+}
+
 describe("task canvas layouts", () => {
   it("places timeline tasks by local time and separates collisions", () => {
     const positions = timelinePositions([node("a", null, "06:00"), node("b", null, "06:00"), node("c", null, "08:00")], "monday_opening");
@@ -54,6 +68,12 @@ describe("task canvas layouts", () => {
     expect(positions.b!.y).toBeGreaterThan(positions.a!.y);
     expect(positions.c!.x).toBeGreaterThan(positions.a!.x);
     expect(positions.c!.y).toBeGreaterThan(positions.a!.y);
+  });
+
+  it("sequences untimed checklist tasks from the operational phase start", () => {
+    const positions = timelinePositions([assignedNode("later", 2), assignedNode("first", 1)], "monday_closing");
+    expect(positions.first?.x).toBe((20 * 60 - 300) * 3.25 + 140);
+    expect(positions.later!.x).toBeGreaterThan(positions.first!.x);
   });
 
   it("uses saved positions in manual mode", async () => {
