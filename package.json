@@ -21,11 +21,21 @@
   "devDependencies": {
     "@codemirror/state": "6.5.0",
     "@codemirror/view": "6.38.6",
+    "@types/js-yaml": "^4.0.9",
     "@types/node": "26.1.1",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.4",
     "jsdom": "29.1.1",
     "obsidian": "1.13.1",
     "typescript": "7.0.2",
     "vite": "8.1.5",
     "vitest": "4.1.10"
+  },
+  "dependencies": {
+    "@xyflow/react": "^12.11.3",
+    "elkjs": "^0.12.0",
+    "js-yaml": "^5.2.3",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8"
   }
 }
