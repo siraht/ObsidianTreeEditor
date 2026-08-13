@@ -43,11 +43,9 @@ function decodeLinkPath(path: string): string {
 function rawMarkdownDestination(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed.startsWith("<")) {
-    const firstWhitespace = trimmed.search(/\s/);
-    return firstWhitespace < 0 ? trimmed : trimmed.slice(0, firstWhitespace);
+    return trimmed.split(/\s/u, 1).join("");
   }
-  const closingBracket = trimmed.indexOf(">");
-  return trimmed.slice(1, closingBracket >= 0 ? closingBracket : undefined);
+  return trimmed.slice(1).split(">", 1).join("");
 }
 
 function isLocalDestination(destination: string): boolean {
@@ -67,7 +65,7 @@ function inlineCodeRanges(line: string): Range[] {
   const ranges: Range[] = [];
   for (const match of line.matchAll(/(`+)(.*?)\1/g)) {
     ranges.push({
-      from: match.index + (match[1] as string).length,
+      from: match.index - 1,
       to: match.index + match[0].length,
     });
   }
@@ -75,7 +73,7 @@ function inlineCodeRanges(line: string): Range[] {
 }
 
 function insideRange(position: number, ranges: readonly Range[]): boolean {
-  return ranges.some((range) => range.from <= position && position < range.to);
+  return ranges.some((range) => range.from < position && position < range.to);
 }
 
 function skipWhitespace(line: string, start: number): number {
@@ -132,7 +130,7 @@ function wikilinks(
     if (!isEligibleMatch(match, codeRanges)) {
       continue;
     }
-    const linkText = (match[2] as string).split("|", 1)[0]?.trim() ?? "";
+    const linkText = (match[2] as string).split("|", 1).join("");
     const linkPath = stripSubpath(linkText);
     if (linkPath !== "") {
       links.push(linkSpan(match, lineFrom, linkPath, "wikilink"));

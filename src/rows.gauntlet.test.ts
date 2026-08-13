@@ -55,11 +55,12 @@ describe("Gauntlet row parser regressions", () => {
   it("normalizes angle-bracket, titled, spaced, and subpath destinations", () => {
     const row = parseListRow(
       '- [angle](<Folder/One.md> "title") [spaced](   Folder/Two.md "title") ' +
-        "[[ Alpha #Section ]] [[#Only-a-heading]]",
+        "[loose](<Folder/Loose.md) [[ Alpha #Section ]] [[#Only-a-heading]]",
     );
     expect(row?.links.map((link) => link.linkPath)).toEqual([
       "Folder/One.md",
       "Folder/Two.md",
+      "Folder/Loose.md",
       "Alpha",
     ]);
   });
