@@ -200,6 +200,24 @@ input.tree-editor-linked-properties__control[type="checkbox"] {
   outline: none;
 }
 
+.tree-editor-linked-properties__calculation {
+  color: var(--text-normal);
+  display: inline-block;
+  max-width: 12em;
+  overflow: hidden;
+  padding-inline: 0.35em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tree-editor-linked-properties__field:has(.tree-editor-linked-properties__calculation)
+  .tree-editor-linked-properties__label::after {
+  color: var(--text-faint);
+  content: "ƒ";
+  font-size: 0.8em;
+  margin-inline-start: 0.2em;
+}
+
 .tree-editor-linked-properties__status {
   align-items: center;
   color: var(--text-faint);

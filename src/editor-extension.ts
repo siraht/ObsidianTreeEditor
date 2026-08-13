@@ -16,6 +16,7 @@ import type {
   PropertyValue,
   ResolvedLinkedTarget
 } from "./contracts.ts";
+import { evaluateCalculation } from "./calculations.ts";
 import { controlValue } from "./control-value.ts";
 import { resolveSingleRowTarget } from "./link-target.ts";
 import type { PropertyMutationCoordinator } from "./mutation-controller.ts";
@@ -116,6 +117,8 @@ export interface LinkedPropertiesExtensionOptions {
   registry: LinkedPropertiesViewRegistry;
   sourcePath(view: EditorView): string | null;
   schemasForSource(sourcePath: string): readonly PropertySchema[];
+  valuesForTarget(targetPath: string): Readonly<Record<string, unknown>>;
+  materialize?(targetPath: string, schema: PropertySchema, value: PropertyValue | undefined): void;
   layoutForSource(sourcePath: string): LinkedFieldsLayout;
   chooseFields(sourcePath: string): void;
   reportError(message: string): void;
@@ -126,6 +129,8 @@ interface FieldData {
   parsed: ParsedPropertyValue;
   displayValue: string;
   status: PropertyMutationStatus;
+  calculated: boolean;
+  calculationError: string | undefined;
 }
 
 interface WidgetData {
@@ -247,7 +252,8 @@ class LinkedPropertyWidget extends WidgetType {
     wrapper.className = `tree-editor-linked-properties__field tree-editor-linked-properties__field--${state}`;
     wrapper.setAttribute("role", "group");
     wrapper.setAttribute("aria-label", `${field.schema.label} field`);
-    wrapper.title = `${this.#data.target.path} — ${field.schema.label}: ${field.displayValue}`;
+    wrapper.title = field.calculationError ??
+      `${this.#data.target.path} — ${field.schema.label}: ${field.displayValue}`;
 
     const label = document.createElement("span");
     label.className = "tree-editor-linked-properties__label";
@@ -276,7 +282,9 @@ class LinkedPropertyWidget extends WidgetType {
       status.title = field.status.message;
     } else if (state === "invalid" || state === "unknown") {
       status.textContent = "!";
-      status.title = state === "invalid" ? "Invalid stored value" : "Unknown configured option";
+      status.title = state === "invalid"
+        ? field.calculationError ?? "Invalid stored value"
+        : "Unknown configured option";
     }
     wrapper.append(status);
     return wrapper;
@@ -284,6 +292,13 @@ class LinkedPropertyWidget extends WidgetType {
 
   #createControl(document: Document, field: FieldData): HTMLElement {
     const current = rawControlValue(field);
+    if (field.calculated) {
+      const output = document.createElement("output");
+      output.className = "tree-editor-linked-properties__calculation";
+      output.textContent = field.displayValue;
+      output.setAttribute("aria-readonly", "true");
+      return output;
+    }
     if (field.schema.kind === "boolean") {
       if (field.schema.allowUnset !== false) {
         const select = document.createElement("select");
@@ -567,12 +582,43 @@ function widgetData(
     sourcePath,
     target,
     fields: schemas.map((schema) => {
-      const parsed = parsePropertyValue(schema, options.reader.read(target.path, schema.key));
+      const calculation = schema.calculation;
+      let parsed: ParsedPropertyValue;
+      let calculationError: string | undefined;
+      if (calculation === undefined) {
+        parsed = parsePropertyValue(schema, options.reader.read(target.path, schema.key));
+      } else {
+        const result = evaluateCalculation(
+          calculation.formula,
+          options.valuesForTarget(target.path)
+        );
+        if (!result.ok) {
+          calculationError = result.error;
+          parsed = { status: "invalid", raw: calculation.formula, reason: result.error };
+        } else {
+          const candidate =
+            result.value === null || result.value === undefined
+              ? undefined
+              : schema.kind === "text"
+                ? String(result.value)
+                : result.value;
+          parsed = parsePropertyValue(schema, candidate);
+          if (calculation.mode === "materialized" && parsed.status !== "invalid") {
+            options.materialize?.(
+              target.path,
+              schema,
+              parsed.status === "valid" ? parsed.value : undefined
+            );
+          }
+        }
+      }
       return {
         schema,
         parsed,
         displayValue: formatPropertyValue(parsed),
-        status: options.mutations.status(target.path, schema.key)
+        status: options.mutations.status(target.path, schema.key),
+        calculated: calculation !== undefined,
+        calculationError
       };
     }),
     layout: options.layoutForSource(sourcePath)

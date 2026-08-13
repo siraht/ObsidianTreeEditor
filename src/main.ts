@@ -1,6 +1,7 @@
 import { editorInfoField, MarkdownView, Menu, Modal, Notice, Plugin, TFile } from "obsidian";
 import type { EditorView } from "@codemirror/view";
-import type { PropertySchema } from "./contracts.ts";
+import { compileCalculation, findCalculationCycle } from "./calculations.ts";
+import type { PropertySchema, PropertyValue } from "./contracts.ts";
 import {
   createLinkedPropertiesExtension,
   LinkedPropertiesViewRegistry
@@ -72,6 +73,7 @@ class FieldChooserModal extends Modal {
   readonly #initialLayout: LinkedFieldsLayout;
   readonly #save: (keys: string[], layout: LinkedFieldsLayout) => Promise<void>;
   readonly #configure: (schema: PropertySchema, selected: readonly string[]) => Promise<void>;
+  readonly #createCalculation: (selected: readonly string[], layout: LinkedFieldsLayout) => Promise<void>;
   #selected: string[];
   #layout: LinkedFieldsLayout;
 
@@ -83,7 +85,8 @@ class FieldChooserModal extends Modal {
     defaults: readonly string[],
     layout: LinkedFieldsLayout,
     save: (keys: string[], layout: LinkedFieldsLayout) => Promise<void>,
-    configure: (schema: PropertySchema, selected: readonly string[]) => Promise<void>
+    configure: (schema: PropertySchema, selected: readonly string[]) => Promise<void>,
+    createCalculation: (selected: readonly string[], layout: LinkedFieldsLayout) => Promise<void>
   ) {
     super(plugin.app);
     this.#sourcePath = sourcePath;
@@ -95,6 +98,7 @@ class FieldChooserModal extends Modal {
     this.#layout = layout;
     this.#save = save;
     this.#configure = configure;
+    this.#createCalculation = createCalculation;
   }
 
   onOpen(): void {
@@ -179,14 +183,18 @@ class FieldChooserModal extends Modal {
         copy.createEl("span", { cls: "tree-editor-field-chooser__label", text: schema.label });
         copy.createEl("span", {
           cls: "tree-editor-field-chooser__meta",
-          text: `${schema.key} · ${schema.kind}${presentCount > 0 ? ` · in ${presentCount} linked note${presentCount === 1 ? "" : "s"}` : ""}`
+          text: schema.calculation === undefined
+            ? `${schema.key} · ${schema.kind}${presentCount > 0 ? ` · in ${presentCount} linked note${presentCount === 1 ? "" : "s"}` : ""}`
+            : `${schema.key} · ${schema.calculation.mode === "virtual" ? "virtual" : "saved"} calculation · ${schema.kind}`
         });
         const configure = row.createEl("button", {
           cls: "tree-editor-field-chooser__configure",
           text: "Edit",
           attr: {
             "aria-label": `Configure ${schema.label} control`,
-            title: "Configure label, control type, and options"
+            title: schema.calculation === undefined
+              ? "Configure label, control type, and options"
+              : "Configure formula, result type, and storage"
           }
         });
         configure.addEventListener("click", () => {
@@ -248,6 +256,18 @@ class FieldChooserModal extends Modal {
     render();
 
     const actions = this.contentEl.createDiv({ cls: "tree-editor-field-chooser__actions" });
+    const createCalculation = actions.createEl("button", { text: "New calculation" });
+    createCalculation.addEventListener("click", () => {
+      createCalculation.disabled = true;
+      void this.#save(this.#selected, this.#layout)
+        .then(() => {
+          this.close();
+          return this.#createCalculation(this.#selected, this.#layout);
+        })
+        .catch(() => {
+          createCalculation.disabled = false;
+        });
+    });
     const reset = actions.createEl("button", { text: "Use defaults" });
     reset.addEventListener("click", () => {
       this.#selected = [...this.#defaults];
@@ -402,6 +422,160 @@ class FieldSchemaModal extends Modal {
   }
 }
 
+class CalculationFieldModal extends Modal {
+  readonly #schema: PropertySchema | null;
+  readonly #save: (schema: PropertySchema) => Promise<void>;
+  readonly #delete: (() => Promise<void>) | null;
+
+  constructor(
+    plugin: TreeEditorLinkedPropertiesPlugin,
+    schema: PropertySchema | null,
+    save: (schema: PropertySchema) => Promise<void>,
+    deleteCalculation: (() => Promise<void>) | null
+  ) {
+    super(plugin.app);
+    this.#schema = schema;
+    this.#save = save;
+    this.#delete = deleteCalculation;
+  }
+
+  onOpen(): void {
+    this.modalEl.addClass("tree-editor-field-schema");
+    this.setTitle(this.#schema === null ? "New calculated field" : `Configure ${this.#schema.key}`);
+    this.contentEl.replaceChildren();
+    this.contentEl.createEl("p", {
+      cls: "tree-editor-field-chooser__hint",
+      text: "Formulas read the linked note's frontmatter. They cannot run JavaScript or modify other fields."
+    });
+
+    const field = (labelText: string): { row: HTMLElement; body: HTMLElement } => {
+      const row = this.contentEl.createDiv({ cls: "tree-editor-field-schema__row" });
+      row.createEl("label", { cls: "tree-editor-field-schema__label", text: labelText });
+      return { row, body: row.createDiv({ cls: "tree-editor-field-schema__body" }) };
+    };
+
+    const keyField = field("Field key");
+    const key = keyField.body.createEl("input", {
+      type: "text",
+      attr: {
+        "aria-label": "Calculated field key",
+        placeholder: "total_cost"
+      }
+    });
+    key.value = this.#schema?.key ?? "";
+    key.disabled = this.#schema !== null;
+    keyField.body.createDiv({
+      cls: "tree-editor-field-chooser__hint",
+      text: "For a saved calculation, this is also the frontmatter output key."
+    });
+
+    const labelField = field("Display label");
+    const label = labelField.body.createEl("input", {
+      type: "text",
+      attr: { "aria-label": "Calculated field display label", placeholder: "Total cost" }
+    });
+    label.value = this.#schema?.label ?? "";
+
+    const kindField = field("Result type");
+    const kind = kindField.body.createEl("select", {
+      attr: { "aria-label": "Calculated field result type" }
+    });
+    for (const [value, text] of [
+      ["number", "Number"],
+      ["text", "Text"],
+      ["boolean", "Boolean"],
+      ["date", "Date"]
+    ] as const) {
+      kind.createEl("option", { value, text });
+    }
+    kind.value = this.#schema?.kind ?? "number";
+
+    const formulaField = field("Formula");
+    const formula = formulaField.body.createEl("textarea", {
+      attr: {
+        rows: "5",
+        "aria-label": "Calculated field formula",
+        placeholder: "round(hours * hourly_rate, 2)"
+      }
+    });
+    formula.value = this.#schema?.calculation?.formula ?? "";
+    formulaField.body.createDiv({
+      cls: "tree-editor-field-chooser__hint",
+      text: "Use field names directly, or {field name} for keys with spaces. Operators: + − × ÷ %, comparisons, &&, ||, !. Functions: if, coalesce, round, min, max, sum, average, abs, ceil, floor, length, concat, lower, upper."
+    });
+
+    const modeField = field("Storage");
+    const mode = modeField.body.createEl("select", {
+      attr: { "aria-label": "Calculated field storage mode" }
+    });
+    mode.createEl("option", { value: "virtual", text: "Virtual — display only" });
+    mode.createEl("option", { value: "materialized", text: "Saved — keep output in frontmatter" });
+    mode.value = this.#schema?.calculation?.mode ?? "virtual";
+    modeField.body.createDiv({
+      cls: "tree-editor-field-chooser__hint",
+      text: "Virtual values never touch the note. Saved values automatically synchronize this field key."
+    });
+
+    const error = this.contentEl.createDiv({ cls: "tree-editor-field-schema__error" });
+    error.setAttribute("role", "alert");
+    const actions = this.contentEl.createDiv({ cls: "tree-editor-field-chooser__actions" });
+    if (this.#delete !== null) {
+      const remove = actions.createEl("button", { text: "Delete calculation" });
+      remove.addEventListener("click", () => {
+        remove.disabled = true;
+        void this.#delete?.().then(() => this.close()).catch((failure: unknown) => {
+          error.textContent = String(failure);
+          remove.disabled = false;
+        });
+      });
+    }
+    const cancel = actions.createEl("button", { text: "Cancel" });
+    cancel.addEventListener("click", () => this.close());
+    const save = actions.createEl("button", { cls: "mod-cta", text: "Save calculation" });
+    save.addEventListener("click", () => {
+      const normalizedKey = key.value.trim();
+      if (!/^[A-Za-z_][A-Za-z0-9_.-]*$/u.test(normalizedKey) || normalizedKey === "position") {
+        error.textContent = "Use a field key beginning with a letter or underscore; then use letters, numbers, dots, dashes, or underscores.";
+        key.focus();
+        return;
+      }
+      let compiled: ReturnType<typeof compileCalculation>;
+      try {
+        compiled = compileCalculation(formula.value);
+      } catch (failure) {
+        error.textContent = String(failure);
+        formula.focus();
+        return;
+      }
+      if (compiled.dependencies.includes(normalizedKey)) {
+        error.textContent = "A calculation cannot read its own output key.";
+        formula.focus();
+        return;
+      }
+      const schema: PropertySchema = {
+        key: normalizedKey,
+        label: label.value.trim() || normalizedKey,
+        kind: kind.value as PropertySchema["kind"],
+        allowUnset: true,
+        calculation: {
+          formula: formula.value.trim(),
+          mode: mode.value as "virtual" | "materialized"
+        }
+      };
+      save.disabled = true;
+      void this.#save(schema).then(() => this.close()).catch((failure: unknown) => {
+        error.textContent = String(failure);
+        save.disabled = false;
+      });
+    });
+    window.setTimeout(() => (this.#schema === null ? key : formula).focus(), 0);
+  }
+
+  onClose(): void {
+    this.contentEl.replaceChildren();
+  }
+}
+
 export default class TreeEditorLinkedPropertiesPlugin extends Plugin {
   readonly #registry = new LinkedPropertiesViewRegistry();
   #store!: ObsidianPropertyStore;
@@ -413,11 +587,24 @@ export default class TreeEditorLinkedPropertiesPlugin extends Plugin {
   #noteLayouts: Record<string, LinkedFieldsLayout> = {};
   #defaultFields: string[] = ["status"];
   #catalogTimer: number | null = null;
+  readonly #materializations = new Map<string, string>();
 
   async onload(): Promise<void> {
     const data = (await this.loadData()) as PluginData | null;
     const normalized = normalizePropertySchemas(data?.schemas ?? DEFAULT_SCHEMAS);
-    this.#configuredSchemas = normalized.schemas.length > 0 ? normalized.schemas : [...DEFAULT_SCHEMAS];
+    let safeSchemas = normalized.schemas;
+    while (true) {
+      const cycle = findCalculationCycle(
+        safeSchemas.flatMap((schema) => schema.calculation === undefined
+          ? []
+          : [{ key: schema.key, formula: schema.calculation.formula }])
+      );
+      if (cycle === null) break;
+      const cyclicKeys = new Set(cycle);
+      console.warn("Tree Editor Linked Properties ignored cyclic calculations", cycle);
+      safeSchemas = safeSchemas.filter((schema) => !cyclicKeys.has(schema.key));
+    }
+    this.#configuredSchemas = safeSchemas.length > 0 ? safeSchemas : [...DEFAULT_SCHEMAS];
     this.#noteFields = normalizeNoteFieldSelections(data?.noteFields);
     this.#noteLayouts = normalizeNoteLayouts(data?.noteLayouts);
     this.#defaultFields = Array.isArray(data?.defaultFields)
@@ -452,6 +639,9 @@ export default class TreeEditorLinkedPropertiesPlugin extends Plugin {
             this.#noteFields,
             this.#defaultFields
           ),
+        valuesForTarget: (targetPath) => this.#store.entries(targetPath),
+        materialize: (targetPath, schema, value) =>
+          this.#materializeCalculation(targetPath, schema, value),
         layoutForSource: (sourcePath) => layoutForNote(sourcePath, this.#noteLayouts),
         chooseFields: (sourcePath) => this.openFieldChooser(sourcePath),
         reportError: (message) => new Notice(message)
@@ -612,7 +802,8 @@ export default class TreeEditorLinkedPropertiesPlugin extends Plugin {
         await this.#savePluginData();
         this.#registry.refreshSource(sourcePath, "field-selection");
       },
-      async (schema) => this.#openFieldSchema(sourcePath, schema)
+      async (schema) => this.#openFieldSchema(sourcePath, schema),
+      async () => this.#openCalculation(sourcePath, null)
     ).open();
   }
 
@@ -628,6 +819,10 @@ export default class TreeEditorLinkedPropertiesPlugin extends Plugin {
   }
 
   async #openFieldSchema(sourcePath: string, schema: PropertySchema): Promise<void> {
+    if (schema.calculation !== undefined) {
+      this.#openCalculation(sourcePath, schema);
+      return;
+    }
     const configured = this.#configuredSchemas.some((entry) => entry.key === schema.key);
     new FieldSchemaModal(
       this,
@@ -656,6 +851,58 @@ export default class TreeEditorLinkedPropertiesPlugin extends Plugin {
             window.setTimeout(() => this.openFieldChooser(sourcePath), 0);
           }
         : null
+    ).open();
+  }
+
+  #openCalculation(sourcePath: string, existing: PropertySchema | null): void {
+    new CalculationFieldModal(
+      this,
+      existing,
+      async (schema) => {
+        const index = this.#configuredSchemas.findIndex((entry) => entry.key === schema.key);
+        if (index < 0 && this.#schemaCatalog.has(schema.key)) {
+          throw new Error(`A field named ${schema.key} already exists`);
+        }
+        const nextSchemas = [...this.#configuredSchemas];
+        if (index < 0) {
+          nextSchemas.push(schema);
+        } else {
+          nextSchemas[index] = schema;
+        }
+        const cycle = findCalculationCycle(
+          nextSchemas.flatMap((entry) => entry.calculation === undefined
+            ? []
+            : [{ key: entry.key, formula: entry.calculation.formula }])
+        );
+        if (cycle !== null) {
+          throw new Error(`Calculated fields form a dependency cycle: ${cycle.join(" → ")}`);
+        }
+        this.#configuredSchemas = nextSchemas;
+        const selected = this.#noteFields[sourcePath] ?? [...this.#defaultFields];
+        if (!selected.includes(schema.key)) {
+          this.#noteFields[sourcePath] = [...selected, schema.key];
+        }
+        this.#rebuildSchemaCatalog();
+        await this.#savePluginData();
+        this.#registry.refreshAll("calculation-configured");
+        window.setTimeout(() => this.openFieldChooser(sourcePath), 0);
+      },
+      existing === null
+        ? null
+        : async () => {
+            this.#configuredSchemas = this.#configuredSchemas.filter(
+              (entry) => entry.key !== existing.key
+            );
+            if (existing.calculation?.mode === "virtual") {
+              for (const [path, keys] of Object.entries(this.#noteFields)) {
+                this.#noteFields[path] = keys.filter((key) => key !== existing.key);
+              }
+            }
+            this.#rebuildSchemaCatalog();
+            await this.#savePluginData();
+            this.#registry.refreshAll("calculation-deleted");
+            window.setTimeout(() => this.openFieldChooser(sourcePath), 0);
+          }
     ).open();
   }
 
@@ -707,6 +954,40 @@ export default class TreeEditorLinkedPropertiesPlugin extends Plugin {
       this.#catalogTimer = null;
       this.#rebuildSchemaCatalog();
     }, 250);
+  }
+
+  #materializeCalculation(
+    targetPath: string,
+    schema: PropertySchema,
+    value: PropertyValue | undefined
+  ): void {
+    if (schema.calculation?.mode !== "materialized") {
+      return;
+    }
+    const mutationKey = `${targetPath}\u0000${schema.key}`;
+    const desired = JSON.stringify([value]);
+    const current = JSON.stringify([this.#store.read(targetPath, schema.key)]);
+    if (current === desired) {
+      this.#materializations.delete(mutationKey);
+      return;
+    }
+    if (this.#materializations.get(mutationKey) === desired) {
+      return;
+    }
+    this.#materializations.set(mutationKey, desired);
+    window.setTimeout(() => {
+      if (this.#materializations.get(mutationKey) !== desired) {
+        return;
+      }
+      void this.#mutations.commit({ targetPath, propertyKey: schema.key, value }).catch(
+        (error: unknown) => {
+          if (this.#materializations.get(mutationKey) === desired) {
+            this.#materializations.delete(mutationKey);
+          }
+          new Notice(`Could not update calculated field ${schema.label}: ${String(error)}`);
+        }
+      );
+    }, 0);
   }
 
   async #savePluginData(): Promise<void> {

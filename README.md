@@ -35,6 +35,23 @@ editor for the display label, control type, whether the value may be cleared, an
 options. Dropdown options use one line per stored value, optionally followed by `| Visible label`.
 No Obsidian Settings navigation or manual JSON editing is required.
 
+## Calculated fields
+
+Click **Fields**, then **New calculation** to add a read-only field whose value is computed from
+the linked note's actual frontmatter. Choose one of two storage modes:
+
+- **Virtual — display only** recalculates whenever the linked note changes and never creates the
+  calculated key in its frontmatter.
+- **Saved — keep output in frontmatter** displays the live result and automatically keeps the
+  calculated field key synchronized in the linked note's YAML.
+
+Formulas can reference simple keys directly (`hours * hourly_rate`) or keys containing spaces in
+braces (`{hours worked} * rate`). They support arithmetic, comparisons, boolean operators, and
+the functions `if`, `coalesce`, `round`, `min`, `max`, `sum`, `average`, `abs`, `ceil`, `floor`,
+`length`, `concat`, `lower`, and `upper`. Formulas use a small purpose-built evaluator: arbitrary
+JavaScript and property access are rejected. Invalid results remain visible as errors and are
+never written; calculated-field dependency cycles are rejected when the definition is saved.
+
 ## Build and install
 
 Install dependencies with `bun install`, then run `bun run typecheck`, `bun run test`, and

@@ -23,7 +23,12 @@ describe("linked properties editor extension", () => {
     schemas: readonly PropertySchema[],
     seed: Record<string, unknown>,
     layout: "inline" | "table" = "inline",
-    doc = "- [[A]]\nparagraph"
+    doc = "- [[A]]\nparagraph",
+    materialize?: (
+      targetPath: string,
+      schema: PropertySchema,
+      value: string | number | boolean | readonly string[] | undefined
+    ) => void
   ) {
     const registry = new LinkedPropertiesViewRegistry();
     const store = new MemoryLinkedPropertyStore({ "notes/A.md": seed });
@@ -52,6 +57,8 @@ describe("linked properties editor extension", () => {
             registry,
             sourcePath: () => "Plan.md",
             schemasForSource: () => schemas,
+            valuesForTarget: (targetPath) => store.entries(targetPath),
+            materialize,
             layoutForSource: () => layout,
             chooseFields,
             reportError
@@ -180,6 +187,66 @@ describe("linked properties editor extension", () => {
     expect(chooseFields).toHaveBeenCalledWith("Plan.md");
   });
 
+  it("renders virtual calculations live without persisting them", () => {
+    const materialize = vi.fn();
+    const { parent, registry, store } = mount(
+      [{
+        key: "labor_cost",
+        label: "Labor cost",
+        kind: "number",
+        calculation: { formula: "round(hours * rate, 2)", mode: "virtual" }
+      }],
+      { hours: 2.5, rate: 40 },
+      "inline",
+      "- [[A]]",
+      materialize
+    );
+    const output = () => parent.querySelector<HTMLOutputElement>("output");
+    expect(output()?.value).toBe("100");
+    expect(output()?.getAttribute("aria-readonly")).toBe("true");
+    expect(store.read("notes/A.md", "labor_cost")).toBeUndefined();
+    expect(materialize).not.toHaveBeenCalled();
+
+    store.set("notes/A.md", "hours", 3);
+    registry.refreshTarget("notes/A.md");
+    expect(output()?.value).toBe("120");
+    expect(store.read("notes/A.md", "labor_cost")).toBeUndefined();
+  });
+
+  it("requests synchronization only for valid materialized calculation output", () => {
+    const materialize = vi.fn();
+    const { parent } = mount(
+      [
+        {
+          key: "total",
+          label: "Total",
+          kind: "number",
+          calculation: { formula: "quantity * price", mode: "materialized" }
+        },
+        {
+          key: "broken",
+          label: "Broken",
+          kind: "number",
+          calculation: { formula: "quantity / 0", mode: "materialized" }
+        }
+      ],
+      { quantity: 3, price: 5 },
+      "inline",
+      "- [[A]]",
+      materialize
+    );
+    expect(materialize).toHaveBeenCalledTimes(1);
+    expect(materialize).toHaveBeenCalledWith(
+      "notes/A.md",
+      expect.objectContaining({ key: "total" }),
+      15
+    );
+    const broken = parent.querySelector<HTMLElement>('[aria-label="Broken field"]');
+    expect(broken?.title).toBe("Error: Division by zero");
+    expect(broken?.querySelector<HTMLElement>(".tree-editor-linked-properties__status")?.title)
+      .toBe("Error: Division by zero");
+  });
+
   it("renders table mode as aligned, synchronized, horizontally scrollable rails", async () => {
     const schemas: readonly PropertySchema[] = [
       { key: "status", label: "Status", kind: "text", allowUnset: true },
@@ -232,6 +299,7 @@ describe("linked properties editor extension", () => {
             registry,
             sourcePath: () => "Plan.md",
             schemasForSource: () => [],
+            valuesForTarget: (targetPath) => store.entries(targetPath),
             layoutForSource: () => "inline",
             chooseFields: () => undefined,
             reportError: () => undefined

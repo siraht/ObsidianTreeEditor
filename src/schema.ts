@@ -94,7 +94,6 @@ export function normalizePropertySchemas(raw: unknown): SchemaNormalizationResul
       return;
     }
 
-    seenKeys.add(key);
     const schema: PropertySchema = {
       key,
       label,
@@ -104,6 +103,26 @@ export function normalizePropertySchemas(raw: unknown): SchemaNormalizationResul
     if (normalizedKind === "enum" || normalizedKind === "multi-enum") {
       schema.options = options;
     }
+    if (candidate.calculation !== undefined) {
+      if (!isRecord(candidate.calculation)) {
+        issues.push(issue(index, "Calculation must be an object", key));
+        return;
+      }
+      const formula = typeof candidate.calculation.formula === "string"
+        ? candidate.calculation.formula.trim()
+        : "";
+      const mode = candidate.calculation.mode;
+      if (formula === "" || (mode !== "virtual" && mode !== "materialized")) {
+        issues.push(issue(index, "Calculation requires a formula and valid storage mode", key));
+        return;
+      }
+      if (normalizedKind === "enum" || normalizedKind === "multi-enum") {
+        issues.push(issue(index, "Calculated fields support text, number, boolean, or date results", key));
+        return;
+      }
+      schema.calculation = { formula, mode };
+    }
+    seenKeys.add(key);
     schemas.push(schema);
   });
 
