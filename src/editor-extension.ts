@@ -310,6 +310,10 @@ class LinkedPropertyWidget extends WidgetType {
       summary.className = "tree-editor-linked-properties__multi-trigger";
       const currentValues = new Set(Array.isArray(current) ? current : []);
       summary.textContent = currentValues.size === 0 ? "Unset" : [...currentValues].join(", ");
+      summary.setAttribute(
+        "aria-label",
+        `${field.schema.label} for ${this.#data.target.name}: ${summary.textContent}`
+      );
       summary.setAttribute("aria-haspopup", "dialog");
       summary.setAttribute("aria-expanded", "false");
       multi.append(summary);
@@ -320,6 +324,18 @@ class LinkedPropertyWidget extends WidgetType {
       panel.setAttribute("aria-label", `${field.schema.label} options for ${this.#data.target.name}`);
       const values = new Set(currentValues);
       const options = [...(field.schema.options ?? [])];
+      const actions = document.createElement("span");
+      actions.className = "tree-editor-linked-properties__multi-actions";
+      const cancel = document.createElement("button");
+      cancel.type = "button";
+      cancel.textContent = "Cancel";
+      const apply = document.createElement("button");
+      apply.type = "button";
+      apply.className = "mod-cta";
+      apply.textContent = `Apply (${values.size} selected)`;
+      apply.disabled = true;
+      actions.append(cancel, apply);
+      const checkboxes = new Map<string, HTMLInputElement>();
       for (const unknown of [...currentValues].filter(
         (value) => !options.some((option) => option.value === value)
       )) {
@@ -336,12 +352,40 @@ class LinkedPropertyWidget extends WidgetType {
           } else {
             values.delete(option.value);
           }
-          summary.textContent = values.size === 0 ? "Unset" : [...values].join(", ");
-          this.#commit(field.schema, [...values], multi);
+          apply.textContent = `Apply (${values.size} selected)`;
+          apply.disabled =
+            values.size === currentValues.size &&
+            [...values].every((value) => currentValues.has(value));
         });
+        checkboxes.set(option.value, checkbox);
         label.append(checkbox, document.createTextNode(option.label));
         panel.append(label);
       }
+      const resetStagedValues = (): void => {
+        values.clear();
+        for (const value of currentValues) {
+          values.add(value);
+        }
+        for (const [value, checkbox] of checkboxes) {
+          checkbox.checked = currentValues.has(value);
+        }
+        apply.textContent = `Apply (${values.size} selected)`;
+        apply.disabled = true;
+      };
+      cancel.addEventListener("click", () => {
+        resetStagedValues();
+        if (typeof panel.hidePopover === "function") {
+          panel.hidePopover();
+        }
+      });
+      apply.addEventListener("click", () => {
+        const selected = [...values];
+        if (typeof panel.hidePopover === "function") {
+          panel.hidePopover();
+        }
+        this.#commit(field.schema, selected, multi);
+      });
+      panel.append(actions);
       panel.addEventListener("toggle", () => {
         summary.setAttribute("aria-expanded", String(panel.matches(":popover-open")));
       });
@@ -350,6 +394,7 @@ class LinkedPropertyWidget extends WidgetType {
           panel.hidePopover();
           return;
         }
+        resetStagedValues();
         const rect = summary.getBoundingClientRect();
         panel.style.insetInlineStart = `${Math.min(rect.left, window.innerWidth - 220)}px`;
         panel.style.insetBlockStart = `${Math.min(rect.bottom + 4, window.innerHeight - 240)}px`;

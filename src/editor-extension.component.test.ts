@@ -155,6 +155,21 @@ describe("linked properties editor extension", () => {
     );
     expect(parent.querySelector(".tree-editor-linked-properties__multi-panel")?.matches(":popover-open")).toBe(false);
     ownerChecks[1]!.click();
+    expect(store.read("notes/A.md", "owners")).toEqual(["Ada"]);
+    const applyOwners = parent.querySelector<HTMLButtonElement>(
+      ".tree-editor-linked-properties__multi-actions .mod-cta"
+    );
+    expect(applyOwners?.textContent).toBe("Apply (2 selected)");
+    parent
+      .querySelector<HTMLButtonElement>(
+        ".tree-editor-linked-properties__multi-actions button:not(.mod-cta)"
+      )
+      ?.click();
+    expect(ownerChecks[1]?.checked).toBe(false);
+    expect(applyOwners?.disabled).toBe(true);
+    expect(store.read("notes/A.md", "owners")).toEqual(["Ada"]);
+    ownerChecks[1]!.click();
+    applyOwners?.click();
     await vi.waitFor(() =>
       expect(store.read("notes/A.md", "owners")).toEqual(["Ada", "Linus"])
     );
