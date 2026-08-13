@@ -44,6 +44,10 @@ export interface TaskGraphNode {
   sopIds: string[];
   conditionIds: string[];
   archived: boolean;
+  orderKey: string;
+  version: number;
+  identityStatus: string;
+  protectedSource: Record<string, unknown>;
 }
 
 export interface ChecklistProfile {
@@ -63,6 +67,7 @@ export interface TaskGraphEdge {
   target: string;
   kind: "task" | "occurrence";
   profileKey: string | null;
+  sourceProfileKey: string | null;
 }
 
 export interface TaskGraph {
@@ -186,6 +191,10 @@ export function taskFromNote(note: NoteRecord): TaskGraphNode | null {
     sopIds: texts(source.sop_ids),
     conditionIds: texts(source.condition_ids),
     archived: source.archived === true,
+    orderKey: text(source.order_key),
+    version: nullableNumber(source.node_version) ?? 1,
+    identityStatus: text(source.identity_status, "resolved"),
+    protectedSource: record(source.protected_source),
   };
 }
 
@@ -206,8 +215,13 @@ export function checklistFromNote(note: NoteRecord): ChecklistProfile | null {
   };
 }
 
-export function occurrenceEdgeId(source: string, target: string, profileKey: string): string {
-  return `occurrence:${profileKey}:${source}->${target}`;
+export function occurrenceEdgeId(
+  source: string,
+  target: string,
+  profileKey: string,
+  sourceProfileKey = profileKey,
+): string {
+  return `occurrence:${sourceProfileKey}:${source}->${profileKey}:${target}`;
 }
 
 export function buildTaskGraph(notes: readonly NoteRecord[]): TaskGraph {
@@ -262,7 +276,14 @@ export function buildTaskGraph(notes: readonly NoteRecord[]): TaskGraph {
         });
         continue;
       }
-      edges.push({ id: `task:${source}->${node.id}`, source, target: node.id, kind: "task", profileKey: null });
+      edges.push({
+        id: `task:${source}->${node.id}`,
+        source,
+        target: node.id,
+        kind: "task",
+        profileKey: null,
+        sourceProfileKey: null,
+      });
     }
     for (const [profileKey, schedule] of Object.entries(node.occurrenceSchedules)) {
       if (!profileKeys.has(profileKey)) {
@@ -284,10 +305,10 @@ export function buildTaskGraph(notes: readonly NoteRecord[]): TaskGraph {
           });
           continue;
         }
-        if (sourceProfile !== profileKey) {
+        if (!profileKeys.has(sourceProfile)) {
           issues.push({
             code: "occurrence.profile.missing",
-            message: `${profileKey}:${node.id} depends on a different profile occurrence ${key}.`,
+            message: `${profileKey}:${node.id} depends on unknown profile occurrence ${key}.`,
             nodeId: node.id,
           });
           continue;
@@ -301,11 +322,12 @@ export function buildTaskGraph(notes: readonly NoteRecord[]): TaskGraph {
           continue;
         }
         edges.push({
-          id: occurrenceEdgeId(source, node.id, profileKey),
+          id: occurrenceEdgeId(source, node.id, profileKey, sourceProfile),
           source,
           target: node.id,
           kind: "occurrence",
           profileKey,
+          sourceProfileKey: sourceProfile,
         });
       }
     }
@@ -345,4 +367,3 @@ export function visibleChecklistKeys(node: TaskGraphNode): string[] {
     .sort(([, left], [, right]) => (left.order ?? Number.MAX_SAFE_INTEGER) - (right.order ?? Number.MAX_SAFE_INTEGER))
     .map(([key]) => key);
 }
-
