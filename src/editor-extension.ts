@@ -33,6 +33,7 @@ interface ViewDependencies {
 export class LinkedPropertiesViewRegistry {
   readonly #views = new Map<EditorView, ViewDependencies>();
   readonly #horizontalOffsets = new Map<string, number>();
+  #openMultiPicker: { key: string; values: string[] } | null = null;
 
   update(view: EditorView, sourcePath: string | null, targets: ReadonlySet<string>): void {
     this.#views.set(view, { sourcePath, targets: new Set(targets) });
@@ -67,6 +68,20 @@ export class LinkedPropertiesViewRegistry {
 
   horizontalOffset(sourcePath: string): number {
     return this.#horizontalOffsets.get(sourcePath) ?? 0;
+  }
+
+  multiPickerValues(key: string): readonly string[] | null {
+    return this.#openMultiPicker?.key === key ? this.#openMultiPicker.values : null;
+  }
+
+  keepMultiPickerOpen(key: string, values: readonly string[]): void {
+    this.#openMultiPicker = { key, values: [...values] };
+  }
+
+  closeMultiPicker(key: string): void {
+    if (this.#openMultiPicker?.key === key) {
+      this.#openMultiPicker = null;
+    }
   }
 
   syncHorizontalScroll(sourcePath: string, scrollLeft: number, origin: HTMLElement): void {
@@ -308,7 +323,11 @@ class LinkedPropertyWidget extends WidgetType {
       const summary = document.createElement("button");
       summary.type = "button";
       summary.className = "tree-editor-linked-properties__multi-trigger";
-      const currentValues = new Set(Array.isArray(current) ? current : []);
+      const pickerKey = JSON.stringify([this.#data.widgetId, field.schema.key]);
+      const persistedValues = Array.isArray(current) ? current : [];
+      const currentValues = new Set(
+        this.#options.registry.multiPickerValues(pickerKey) ?? persistedValues
+      );
       summary.textContent = currentValues.size === 0 ? "Unset" : [...currentValues].join(", ");
       summary.setAttribute(
         "aria-label",
@@ -324,18 +343,6 @@ class LinkedPropertyWidget extends WidgetType {
       panel.setAttribute("aria-label", `${field.schema.label} options for ${this.#data.target.name}`);
       const values = new Set(currentValues);
       const options = [...(field.schema.options ?? [])];
-      const actions = document.createElement("span");
-      actions.className = "tree-editor-linked-properties__multi-actions";
-      const cancel = document.createElement("button");
-      cancel.type = "button";
-      cancel.textContent = "Cancel";
-      const apply = document.createElement("button");
-      apply.type = "button";
-      apply.className = "mod-cta";
-      apply.textContent = `Apply (${values.size} selected)`;
-      apply.disabled = true;
-      actions.append(cancel, apply);
-      const checkboxes = new Map<string, HTMLInputElement>();
       for (const unknown of [...currentValues].filter(
         (value) => !options.some((option) => option.value === value)
       )) {
@@ -352,55 +359,54 @@ class LinkedPropertyWidget extends WidgetType {
           } else {
             values.delete(option.value);
           }
-          apply.textContent = `Apply (${values.size} selected)`;
-          apply.disabled =
-            values.size === currentValues.size &&
-            [...values].every((value) => currentValues.has(value));
+          const selected = [...values];
+          summary.textContent = selected.length === 0 ? "Unset" : selected.join(", ");
+          summary.setAttribute(
+            "aria-label",
+            `${field.schema.label} for ${this.#data.target.name}: ${summary.textContent}`
+          );
+          this.#options.registry.keepMultiPickerOpen(pickerKey, selected);
+          void this.#commit(field.schema, selected, multi).catch(() => {
+            this.#options.registry.closeMultiPicker(pickerKey);
+            this.#options.registry.refreshTarget(this.#data.target.path, "multi-select-error");
+          });
         });
-        checkboxes.set(option.value, checkbox);
         label.append(checkbox, document.createTextNode(option.label));
         panel.append(label);
       }
-      const resetStagedValues = (): void => {
-        values.clear();
-        for (const value of currentValues) {
-          values.add(value);
-        }
-        for (const [value, checkbox] of checkboxes) {
-          checkbox.checked = currentValues.has(value);
-        }
-        apply.textContent = `Apply (${values.size} selected)`;
-        apply.disabled = true;
-      };
-      cancel.addEventListener("click", () => {
-        resetStagedValues();
-        if (typeof panel.hidePopover === "function") {
-          panel.hidePopover();
-        }
-      });
-      apply.addEventListener("click", () => {
-        const selected = [...values];
-        if (typeof panel.hidePopover === "function") {
-          panel.hidePopover();
-        }
-        this.#commit(field.schema, selected, multi);
-      });
-      panel.append(actions);
       panel.addEventListener("toggle", () => {
-        summary.setAttribute("aria-expanded", String(panel.matches(":popover-open")));
+        const open = panel.matches(":popover-open");
+        summary.setAttribute("aria-expanded", String(open));
+        if (!open && multi.isConnected) {
+          this.#options.registry.closeMultiPicker(pickerKey);
+        }
       });
-      summary.addEventListener("click", () => {
-        if (panel.matches(":popover-open")) {
-          panel.hidePopover();
+      const openPanel = (): void => {
+        if (typeof panel.showPopover !== "function") {
           return;
         }
-        resetStagedValues();
         const rect = summary.getBoundingClientRect();
         panel.style.insetInlineStart = `${Math.min(rect.left, window.innerWidth - 220)}px`;
         panel.style.insetBlockStart = `${Math.min(rect.bottom + 4, window.innerHeight - 240)}px`;
         panel.showPopover();
+      };
+      summary.addEventListener("click", () => {
+        if (panel.matches(":popover-open")) {
+          this.#options.registry.closeMultiPicker(pickerKey);
+          panel.hidePopover();
+          return;
+        }
+        this.#options.registry.keepMultiPickerOpen(pickerKey, [...values]);
+        openPanel();
       });
       multi.append(panel);
+      if (this.#options.registry.multiPickerValues(pickerKey) !== null) {
+        window.requestAnimationFrame(() => {
+          if (multi.isConnected && !panel.matches(":popover-open")) {
+            openPanel();
+          }
+        });
+      }
       return multi;
     }
 
@@ -477,26 +483,32 @@ class LinkedPropertyWidget extends WidgetType {
     schema: PropertySchema,
     raw: string | boolean | readonly string[],
     control: HTMLElement
-  ): void {
+  ): Promise<void> {
     const parsed = controlValue(schema, raw);
     if (!parsed.ok) {
       this.#options.reportError(parsed.message);
-      return;
+      return Promise.resolve();
     }
-    this.#write(schema, parsed.value, control);
+    return this.#write(schema, parsed.value, control);
   }
 
-  #write(schema: PropertySchema, value: PropertyValue | undefined, control: HTMLElement): void {
+  #write(
+    schema: PropertySchema,
+    value: PropertyValue | undefined,
+    control: HTMLElement
+  ): Promise<void> {
     const restoreFocus = this.#focusRestorer(control);
-    void this.#options.mutations.commit({
+    const operation = this.#options.mutations.commit({
       targetPath: this.#data.target.path,
       propertyKey: schema.key,
       value
-    }).catch((error: unknown) => this.#options.reportError(String(error))).finally(() => {
+    });
+    void operation.catch((error: unknown) => this.#options.reportError(String(error))).finally(() => {
       for (const delay of [0, 75, 250]) {
         window.setTimeout(restoreFocus, delay);
       }
     });
+    return operation;
   }
 
   #focusRestorer(control: HTMLElement): () => void {

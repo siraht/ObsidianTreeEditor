@@ -63,7 +63,7 @@ customize one without opening Obsidian Settings:
    `value | Visible label` when the displayed label should differ from the YAML value.
 4. Save the control and apply the field selection to the source note.
 
-The row control opens a checkbox picker. Make any number of changes and press **Apply** once; the
-plugin writes the selected values to the linked note as a YAML array in one serialized update.
-Clearing every checkbox removes the property when clearing is allowed. Existing values that are not
-in the configured option list remain visible as unknown choices until explicitly removed.
+The row control opens a checkbox picker. Every click saves immediately to the linked note as a YAML
+array, and the picker stays open so several options can be changed in succession. Clearing every
+checkbox removes the property when clearing is allowed. Existing values that are not in the
+configured option list remain visible as unknown choices until explicitly removed.
