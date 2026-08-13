@@ -22,7 +22,10 @@ import type {
   PropertyValue,
   ResolvedLinkedTarget,
 } from "./contracts.ts";
-import { evaluateCalculation } from "./calculations.ts";
+import {
+  evaluateCalculation,
+  type CalculationValue,
+} from "./calculations.ts";
 import { controlValue } from "./control-value.ts";
 import { resolveSingleRowTarget } from "./link-target.ts";
 import type { PropertyMutationCoordinator } from "./mutation-controller.ts";
@@ -459,9 +462,9 @@ class LinkedPropertyWidget extends WidgetType {
       const checkbox = document.createElement("input");
       checkbox.type = "checkbox";
       checkbox.checked = current === true;
-      checkbox.addEventListener("change", () =>
-        this.#commit(field.schema, checkbox.checked, checkbox),
-      );
+      checkbox.addEventListener("change", () => {
+        void this.#commit(field.schema, checkbox.checked, checkbox);
+      });
       return checkbox;
     }
     const select = document.createElement("select");
@@ -473,13 +476,13 @@ class LinkedPropertyWidget extends WidgetType {
       select.append(new Option(label, value));
     }
     select.value = current === undefined ? "" : String(current);
-    select.addEventListener("change", () =>
-      this.#commit(
+    select.addEventListener("change", () => {
+      void this.#commit(
         field.schema,
         select.value === "" ? "" : select.value === "true",
         select,
-      ),
-    );
+      );
+    });
     return select;
   }
 
@@ -684,9 +687,9 @@ class LinkedPropertyWidget extends WidgetType {
       );
       unknown.dataset.unknown = "true";
     }
-    select.addEventListener("change", () =>
-      this.#commit(field.schema, select.value, select),
-    );
+    select.addEventListener("change", () => {
+      void this.#commit(field.schema, select.value, select);
+    });
     return select;
   }
 
@@ -742,7 +745,7 @@ class LinkedPropertyWidget extends WidgetType {
     }
     input.setCustomValidity("");
     committed.value = input.value;
-    this.#write(field.schema, parsed.value, input);
+    void this.#write(field.schema, parsed.value, input);
   }
 
   #scalarKey(
@@ -802,10 +805,12 @@ class LinkedPropertyWidget extends WidgetType {
     }
     const ariaLabel = control.getAttribute("aria-label");
     if (ariaLabel === null) return () => undefined;
+    const input =
+      control.tagName === "INPUT" ? (control as HTMLInputElement) : null;
     const selection =
-      control instanceof HTMLInputElement
-        ? { start: control.selectionStart, end: control.selectionEnd }
-        : null;
+      input === null
+        ? null
+        : { start: input.selectionStart, end: input.selectionEnd };
     return () =>
       restoreWidgetFocus(control, this.#data.widgetId, ariaLabel, selection);
   }
@@ -831,9 +836,21 @@ function calculatedValue(
 
 function calculationResultValue(
   schema: PropertySchema,
-  value: unknown,
+  value: CalculationValue,
 ): unknown {
-  if (schema.kind === "text" && value != null) return String(value);
+  if (schema.kind === "text" && value != null) {
+    if (typeof value === "string") return value;
+    if (typeof value === "number" || typeof value === "boolean") {
+      return String(value);
+    }
+    return value.map((entry) =>
+      typeof entry === "string" ||
+      typeof entry === "number" ||
+      typeof entry === "boolean"
+        ? String(entry)
+        : JSON.stringify(entry) ?? "",
+    ).join(",");
+  }
   return value ?? undefined;
 }
 

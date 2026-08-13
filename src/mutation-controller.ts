@@ -45,7 +45,10 @@ export class PropertyMutationCoordinator {
   constructor(options: PropertyMutationCoordinatorOptions) {
     this.#reader = options.reader;
     this.#writer = options.writer;
-    this.#onStateChanged = options.onStateChanged ?? (() => undefined);
+    this.#onStateChanged = options.onStateChanged
+      ? (targetPath, propertyKey) =>
+          options.onStateChanged?.(targetPath, propertyKey)
+      : () => undefined;
   }
 
   status(targetPath: string, propertyKey: string): PropertyMutationStatus {

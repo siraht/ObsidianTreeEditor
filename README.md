@@ -1,86 +1,234 @@
 # Tree Editor Linked Properties
 
-An Obsidian plugin that keeps the native Markdown editor intact while adding typed controls for
-frontmatter in notes linked from list rows. It uses only published Obsidian APIs and open
-CodeMirror 6 APIs; it contains no extracted Obsidian application code.
+[![Latest release](https://img.shields.io/github/v/release/siraht/ObsidianTreeEditor?label=release)](https://github.com/siraht/ObsidianTreeEditor/releases/latest)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Obsidian 1.13.1+](https://img.shields.io/badge/Obsidian-1.13.1%2B-7c3aed)](https://obsidian.md/)
 
-On a row containing exactly one resolvable wikilink or internal Markdown link, the plugin shows
-the linked note and the fields selected for the current source note. Text, number, boolean,
-date, enum, and multi-enum values are editable in place. Writes use
-`FileManager.processFrontMatter()`, serialize per linked file, refresh every visible reference,
-surface failures, and support a one-step plugin-level revert.
+Edit properties from linked notes directly beside the list items that reference them, without replacing Obsidian's Markdown editor.
 
-Choose visible fields without opening Obsidian Settings:
+![Linked-note properties displayed and edited beside Markdown list rows](images/tree-editor-linked-properties.png)
 
-- click the subtle **Fields** button on any property rail;
-- run **Tree Editor Linked Properties: Choose linked fields for this note**;
-- or use **Choose linked fields for this note** in the editor context menu.
+## What it does
 
-The searchable chooser is scoped to the current source note, detects frontmatter used by its
-linked notes, supports keyboard-accessible ordering, and remains reachable when zero fields are
-selected.
+Tree Editor Linked Properties adds small, typed controls to a list row when that row contains exactly one link to another note. Each control reads and writes a property in the linked note's YAML frontmatter. The surrounding note remains a normal Obsidian editor, so editing, folding, dragging, Vim mode, Outliner, and other editor behavior continue to work as usual.
 
-The same chooser also controls field alignment per source note:
+For example, this source note:
 
-- **After text** keeps the compact field rail immediately after each list item.
-- **Aligned columns** reserves the right side of every eligible row, gives each selected field a
-  consistent column, and synchronizes horizontal scrolling across rows when the columns overflow.
+```markdown
+- [[Replace porch light]]
+- [[Book the campsite]]
+```
 
-You can switch the active note immediately with **Toggle linked fields alignment for this note**
-in the command palette or editor context menu. Aligned rails are keyboard-focusable, expose a
-native horizontal scrollbar, and also support Shift+wheel scrolling.
+can show `status`, `priority`, and `due` beside each item. Changing a dropdown updates the corresponding linked note:
 
-Each field also has an **Edit** action in that chooser. It opens a compact in-note definition
-editor for the display label, control type, whether the value may be cleared, and enumerated
-options. Dropdown options use one line per stored value, optionally followed by `| Visible label`.
-No Obsidian Settings navigation or manual JSON editing is required.
+```yaml
+---
+status: in-progress
+priority: high
+due: 2026-08-20
+---
+```
 
-## Calculated fields
+Nothing is sent outside the vault. The plugin has no account, network requests, telemetry, or external service.
 
-Click **Fields**, then **New calculation** to add a read-only field whose value is computed from
-the linked note's actual frontmatter. Choose one of two storage modes:
+## Features
 
-- **Virtual — display only** recalculates whenever the linked note changes and never creates the
-  calculated key in its frontmatter.
-- **Saved — keep output in frontmatter** displays the live result and automatically keeps the
-  calculated field key synchronized in the linked note's YAML.
+| Feature | What it means in practice |
+| --- | --- |
+| Native editor integration | Adds controls to Obsidian's existing Live Preview editor instead of implementing another Markdown editor. |
+| In-note field chooser | Click **Fields**, use the command palette, or use the editor context menu. No trip to Obsidian Settings is required. |
+| Immediate configuration | Field visibility, order, and alignment change on click; the chooser has no Apply or Cancel step. |
+| Typed controls | Edit text, numbers, booleans, dates, single-select fields, and multi-select YAML arrays. |
+| Immediate multi-select | Each option click writes immediately; there is no Apply or Cancel step. |
+| Two layouts | Keep fields directly after the text or align them in spreadsheet-like columns at the right edge of the editor. |
+| Horizontal overflow | Aligned columns share their scroll position and remain reachable with a scrollbar or Shift+wheel. |
+| Calculated fields | Display a value derived from real frontmatter, either virtually or synchronized back into frontmatter. |
+| Safe writes | Uses Obsidian's `FileManager.processFrontMatter()`, serializes writes per file, refreshes every visible reference, and provides one-step undo. |
+| Note-specific views | Each source note remembers its own visible fields, field order, and layout. |
 
-Formulas can reference simple keys directly (`hours * hourly_rate`) or keys containing spaces in
-braces (`{hours worked} * rate`). They support arithmetic, comparisons, boolean operators, and
-the functions `if`, `coalesce`, `round`, `min`, `max`, `sum`, `average`, `abs`, `ceil`, `floor`,
-`length`, `concat`, `lower`, and `upper`. Formulas use a small purpose-built evaluator: arbitrary
-JavaScript and property access are rejected. Invalid results remain visible as errors and are
-never written; calculated-field dependency cycles are rejected when the definition is saved.
+## Installation
 
-## Build and install
+### Community Plugins
 
-Install dependencies with `bun install`, then run `bun run typecheck`, `bun run test`, and
-`bun run build`. Copy
-`manifest.json`, `styles.css`, and `dist/main.js` into:
+Once the plugin is listed in Obsidian's community directory:
+
+1. Open **Settings → Community plugins**.
+2. Select **Browse** and search for **Tree Editor Linked Properties**.
+3. Select **Install**, then **Enable**.
+
+### BRAT
+
+To try the current release before community-directory approval, install the [BRAT plugin](https://github.com/TfTHacker/obsidian42-brat), choose **Add Beta plugin**, and enter:
+
+```text
+https://github.com/siraht/ObsidianTreeEditor
+```
+
+### Manual installation
+
+Download `main.js`, `manifest.json`, and `styles.css` from the [latest release](https://github.com/siraht/ObsidianTreeEditor/releases/latest). Put all three files in:
 
 ```text
 <vault>/.obsidian/plugins/tree-editor-linked-properties/
 ```
 
-Enable community plugins and then enable **Tree Editor Linked Properties**.
+Restart Obsidian, then enable **Tree Editor Linked Properties** under **Settings → Community plugins**.
 
-The built-in `status`, `priority`, `due`, `estimate`, and `done` definitions cover common task
-frontmatter. Additional existing keys are discovered and conservatively typed from cached
-frontmatter. Definitions created in the in-note editor are persisted in `data.json`; configured
-types and enum options always take precedence over inference.
+## Use
 
-## Multi-select fields
+### Choose the fields for a note
 
-Array-valued frontmatter is automatically detected as a **Multi-select** field. To create or
-customize one without opening Obsidian Settings:
+On a list row with one resolvable wikilink or internal Markdown link, select **Fields**. The chooser lists properties found in that source note's linked notes.
 
-1. Click **Fields** on any linked-note property rail.
-2. Select the frontmatter key, then click its **Configure** button.
-3. Choose **Multi-select** and enter one stored value per line. Use
-   `value | Visible label` when the displayed label should differ from the YAML value.
-4. Save the control and apply the field selection to the source note.
+- Select or clear a field to show or hide it immediately.
+- Use the arrow buttons to change field order immediately.
+- Select **Edit** to change the label, control type, unset behavior, or dropdown options.
+- Choose **After text** for compact inline controls or **Aligned columns** for a table-like layout.
 
-The row control opens a checkbox picker. Every click saves immediately to the linked note as a YAML
-array, and the picker stays open so several options can be changed in succession. Clearing every
-checkbox removes the property when clearing is allowed. Existing values that are not in the
-configured option list remain visible as unknown choices until explicitly removed.
+Visibility, order, and layout are saved as soon as you click them. Close the chooser whenever you are finished; there is no Apply or Cancel step.
+
+The same chooser is available through **Tree Editor Linked Properties: Choose linked fields for this note** in the command palette and **Choose linked fields for this note** in the editor context menu. The alignment can also be switched with **Toggle linked fields alignment for this note**.
+
+### Configure a dropdown or multi-select
+
+1. Open **Fields** and select **Edit** beside the property.
+2. Choose **Select** or **Multi-select**.
+3. Enter one stored value per line. To show a friendlier label, use `stored-value | Visible label`.
+4. Save the definition.
+
+For a multi-select control, every checkbox click saves the YAML array immediately while the picker remains open. Existing values that are absent from the configured options remain visible until you remove them.
+
+### Add a calculated field
+
+Open **Fields**, then select **New calculation**. A calculation can be:
+
+- **Virtual — display only:** recalculated from the linked note's frontmatter without creating a property.
+- **Saved — keep output in frontmatter:** recalculated live and synchronized to the chosen output property.
+
+Simple property names can be used directly, as in `hours * hourly_rate`. Put names containing spaces in braces: `{hours worked} * rate`.
+
+Supported operations and functions:
+
+| Kind | Available syntax |
+| --- | --- |
+| Arithmetic | `+`, `-`, `*`, `/`, `%` |
+| Comparison | `=`, `!=`, `<`, `<=`, `>`, `>=` |
+| Logic | `and`, `or`, `not` |
+| Conditional and fallback | `if`, `coalesce` |
+| Numbers | `round`, `min`, `max`, `sum`, `average`, `abs`, `ceil`, `floor` |
+| Text and lists | `length`, `concat`, `lower`, `upper` |
+
+Formulas run in a small purpose-built evaluator. They cannot execute JavaScript or access arbitrary object properties. Invalid results appear as errors and are not written, and dependency cycles are rejected when the calculation is saved.
+
+### Undo the last property edit
+
+Run **Tree Editor Linked Properties: Undo last linked property change** from the command palette. This undo history is separate from the Markdown editor's normal undo history and stores the most recent plugin edit only.
+
+## How it fits into Obsidian
+
+```mermaid
+flowchart LR
+    A["List row in the source note"] --> B["One linked note"]
+    B --> C["Cached frontmatter"]
+    C --> D["Typed row controls"]
+    D -->|"edit"| E["Obsidian FileManager"]
+    E --> B
+    C --> F["Safe formula evaluator"]
+    F --> D
+    F -->|"saved calculation"| E
+```
+
+The implementation uses published Obsidian APIs and CodeMirror 6 extension points. It contains no extracted or decompiled Obsidian code.
+
+## Privacy and permissions
+
+- Reads links and cached frontmatter from Markdown files in the open vault.
+- Writes only the linked note properties that you edit or configure as saved calculations.
+- Stores field definitions, per-note selections, layouts, and the last reversible change in the plugin's local `data.json`.
+- Makes no network requests and includes no telemetry, advertising, or analytics.
+- Does not access files outside the vault.
+
+## Compatibility
+
+The current release targets Obsidian 1.13.1 or later and uses no Node.js or Electron-only APIs. It has been exercised on Obsidian desktop 1.13.7 with split panes, Vim mode, Outliner, Meta Bind, drag-and-drop, IME composition, touch emulation, dark mode, and right-to-left layout. Mobile compatibility is intended and the manifest permits mobile installation, but the current automated release checks do not replace broader testing on physical phones and tablets.
+
+## Limitations
+
+- A row must be a bulleted or numbered list item containing exactly one resolvable internal link. Rows with zero or multiple links do not receive controls.
+- The plugin edits YAML frontmatter properties, not values embedded in a note body.
+- Property types discovered from existing data are inferred conservatively. Use **Edit** in the field chooser when you need a specific control or option list.
+- Virtual calculations are display-only. Saved calculations intentionally write their output property whenever an input changes.
+- Formula syntax is deliberately smaller than JavaScript and does not fetch external data.
+- The plugin has no full settings tab; its configuration is kept near the rows where it is used.
+
+## Troubleshooting
+
+### No fields appear beside a row
+
+Make sure the editor is in Live Preview, the row is a list item, and it contains exactly one link to an existing Markdown note. Then select **Fields** and enable at least one property. Links in YAML frontmatter and fenced code blocks are ignored.
+
+### A property has the wrong control type
+
+Open **Fields**, select **Edit** beside the property, and choose its type explicitly. Saved field definitions take precedence over automatic inference.
+
+### A dropdown shows an unknown value
+
+The linked note contains a value that is not in the configured option list. Add it to the field definition or select a known value. The plugin keeps unknown values visible so it does not silently discard data.
+
+### A calculation shows an error
+
+Check the property names and operand types. Use braces around names with spaces. Division by zero, invalid operations, non-finite numbers, and cyclic calculation dependencies are rejected rather than written to frontmatter.
+
+### Manual installation does not load
+
+Confirm that the plugin directory contains `main.js`, `manifest.json`, and `styles.css` directly, with no extra release-folder level. Restart Obsidian after copying the files.
+
+## Development
+
+Requirements: [Bun](https://bun.sh/) and a current Node.js-compatible development environment.
+
+```bash
+bun install
+bun run typecheck
+bun run lint
+bun run test
+bun run build
+```
+
+The production bundle is written to `dist/main.js`. Release assets are the bundle, the root `manifest.json`, and the root `styles.css`.
+
+## Frequently asked questions
+
+### Does this replace Obsidian's editor?
+
+No. It decorates eligible rows in the existing Live Preview editor, leaving Obsidian responsible for normal Markdown editing.
+
+### Does it modify the source note?
+
+Choosing fields and changing layouts do not modify the source note. Editing a row control changes the linked note's frontmatter. Saved calculations also write their configured output property to linked notes.
+
+### Can different source notes show different fields?
+
+Yes. Visible fields, order, and alignment are stored per source note and follow the source note when it is renamed.
+
+### Can the same linked note appear more than once?
+
+Yes. A successful edit refreshes every visible reference to that file, including references in split panes.
+
+### Can formulas run code or call the internet?
+
+No. The evaluator supports only the documented operators and functions, and the plugin makes no network requests.
+
+### Why is there no settings page?
+
+The common choices are note-specific, so they are available from **Fields**, the command palette, and the editor context menu. This keeps configuration next to the content it affects.
+
+## Contributions
+
+*About Contributions:* Please don't take this the wrong way, but I do not accept outside contributions for any of my projects. I simply don't have the mental bandwidth to review anything, and it's my name on the thing, so I'm responsible for any problems it causes; thus, the risk-reward is highly asymmetric from my perspective. I'd also have to worry about other "stakeholders," which seems unwise for tools I mostly make for myself for free. Feel free to submit issues, and even PRs if you want to illustrate a proposed fix, but know I won't merge them directly. Instead, I'll have Claude or Codex review submissions via `gh` and independently decide whether and how to address them. Bug reports in particular are welcome. Sorry if this offends, but I want to avoid wasted time and hurt feelings. I understand this isn't in sync with the prevailing open-source ethos that seeks community contributions, but it's the only way I can move at this velocity and keep my sanity.
+
+## License
+
+[MIT](LICENSE) © 2026 siraht.
+
+Tree Editor Linked Properties is an independent project and is not affiliated with or endorsed by Obsidian.
