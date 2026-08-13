@@ -38,6 +38,21 @@ const STATUS_SCHEMA: PropertySchema = {
   ],
 };
 
+const TEST_RESOLVER: LinkResolver = {
+  resolve(linkPath) {
+    return linkPath === "Missing"
+      ? null
+      : { path: `${linkPath}.md`, name: linkPath };
+  },
+};
+
+const EXCLUDED_CONTEXT_MARKDOWN: Record<string, string> = {
+  "inline code": "- `[[Note 1]]`",
+  embed: "- ![[Note 1]]",
+  "external link": "- [Site](https://example.com)",
+  "unresolved link": "- [[Missing]]",
+};
+
 const SCENARIO_CONTRACTS: Record<
   string,
   { columns: string[]; steps: string[] }
@@ -165,17 +180,9 @@ async function loadFeatures(): Promise<Feature[]> {
 }
 
 function markdownFor(context: string, linkCount: number): string {
-  if (context === "inline code") {
-    return "- `[[Note 1]]`";
-  }
-  if (context === "embed") {
-    return "- ![[Note 1]]";
-  }
-  if (context === "external link") {
-    return "- [Site](https://example.com)";
-  }
-  if (context === "unresolved link") {
-    return "- [[Missing]]";
+  const excludedContext = EXCLUDED_CONTEXT_MARKDOWN[context];
+  if (excludedContext !== undefined) {
+    return excludedContext;
   }
   const links = Array.from(
     { length: linkCount },
@@ -202,20 +209,13 @@ function visibleRailCount(markdown: string): number {
     reader: store,
     writer: store,
   });
-  const resolver: LinkResolver = {
-    resolve(linkPath) {
-      return linkPath === "Missing"
-        ? null
-        : { path: `${linkPath}.md`, name: linkPath };
-    },
-  };
   const view = new EditorView({
     parent,
     state: EditorState.create({
       doc: markdown,
       extensions: [
         createLinkedPropertiesExtension({
-          resolver,
+          resolver: TEST_RESOLVER,
           reader: store,
           mutations,
           registry,
@@ -346,27 +346,29 @@ function verifyLayout(example: Record<string, string>): void {
   expectEqual(access, example.access_method, "linked field access");
 }
 
-async function verifyRecovery(example: Record<string, string>): Promise<void> {
-  const store = new MemoryLinkedPropertyStore({
-    "Alpha.md": { status: "backlog", priority: "P1" },
-  });
-  const operation = example.operation;
+function recoveryWriter(
+  operation: string | undefined,
+  store: MemoryLinkedPropertyStore,
+): LinkedPropertyWriter {
   let rejectNextWrite = operation === "retry after file error";
-  const coordinator = new PropertyMutationCoordinator({
-    reader: store,
-    writer:
-      operation === "retry after file error"
-        ? {
-            async write(targetPath, propertyKey, value) {
-              if (rejectNextWrite) {
-                rejectNextWrite = false;
-                throw new Error("simulated file write failure");
-              }
-              await store.write(targetPath, propertyKey, value);
-            },
-          }
-        : store,
-  });
+  if (!rejectNextWrite) {
+    return store;
+  }
+  return {
+    async write(targetPath, propertyKey, value) {
+      if (rejectNextWrite) {
+        rejectNextWrite = false;
+        throw new Error("simulated file write failure");
+      }
+      await store.write(targetPath, propertyKey, value);
+    },
+  };
+}
+
+async function performRecovery(
+  operation: string | undefined,
+  coordinator: PropertyMutationCoordinator,
+): Promise<void> {
   if (operation === "retry after file error") {
     await coordinator
       .commit({ targetPath: "Alpha.md", propertyKey: "status", value: "done" })
@@ -393,6 +395,18 @@ async function verifyRecovery(example: Record<string, string>): Promise<void> {
   } else {
     fail(`Unsupported recovery operation: ${operation}`);
   }
+}
+
+async function verifyRecovery(example: Record<string, string>): Promise<void> {
+  const store = new MemoryLinkedPropertyStore({
+    "Alpha.md": { status: "backlog", priority: "P1" },
+  });
+  const operation = example.operation;
+  const coordinator = new PropertyMutationCoordinator({
+    reader: store,
+    writer: recoveryWriter(operation, store),
+  });
+  await performRecovery(operation, coordinator);
   expectEqual(
     store.read("Alpha.md", "status"),
     example.resulting_status,
