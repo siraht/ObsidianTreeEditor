@@ -2302,7 +2302,10 @@ def _security_fast(root: Path, project: dict[str, Any]) -> tuple[int, dict[str, 
 
 def _dangerous_code_scan(root: Path, project: dict[str, Any]) -> dict[str, Any]:
     patterns = [
-        ("dynamic-code", re.compile(r"\b(?:eval|exec)\s*\(")),
+        (
+            "dynamic-code",
+            re.compile(r"(?:\beval\s*\(|(?<![.\w])exec\s*\(|\bnew\s+Function\s*\()"),
+        ),
         (
             "shell-execution",
             re.compile(r"(?i)(shell\s*=\s*true|child_process\.(?:exec|execSync)\s*\()"),
