@@ -55,14 +55,36 @@ never written; calculated-field dependency cycles are rejected when the definiti
 ## Build and install
 
 Install dependencies with `bun install`, then run `bun run typecheck`, `bun run test`, and
-`bun run build`. Copy
-`manifest.json`, `styles.css`, and `dist/main.js` into:
+`bun run build`. Install the complete bundle, including React Flow's generated stylesheet, with:
+
+```sh
+bun run vault:install -- --vault /absolute/path/to/vault
+```
+
+This copies `manifest.json`, `dist/main.js`, and the combined generated/product `styles.css` into:
 
 ```text
 <vault>/.obsidian/plugins/tree-editor-linked-properties/
 ```
 
 Enable community plugins and then enable **Tree Editor Linked Properties**.
+
+## Third Space Task Canvas
+
+Open **Task Canvas** from the ribbon or command palette. The canvas reads canonical task and
+checklist frontmatter directly from the vault and offers four compatible arrangements:
+
+- **Dependency map** uses the guarded task and occurrence prerequisites.
+- **Mind map** follows parent/subtask identity.
+- **Timeline** places work by checklist target or availability time.
+- **Manual canvas** preserves freeform positions.
+
+Each node has a blue input port on the left and orange prerequisite port on the right. Drag from a
+prerequisite's right port to a dependent task's left port to write the edge to Markdown. Deleting a
+selected edge removes that exact frontmatter reference. Cycles, self-links, and duplicates are
+rejected. Dragging a task pins its position; **Indicators** controls which operational fields appear
+on every node. Checklist and text filters constrain the surface without changing the underlying
+vault.
 
 The built-in `status`, `priority`, `due`, `estimate`, and `done` definitions cover common task
 frontmatter. Additional existing keys are discovered and conservatively typed from cached
