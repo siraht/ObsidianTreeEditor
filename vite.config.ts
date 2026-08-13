@@ -3,6 +3,9 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
   root: fileURLToPath(new URL(".", import.meta.url)),
+  test: {
+    setupFiles: ["test/setup.mjs"],
+  },
   build: {
     emptyOutDir: true,
     lib: {

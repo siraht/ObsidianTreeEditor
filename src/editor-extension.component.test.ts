@@ -43,6 +43,9 @@ function mount(
   });
   const chooseFields = vi.fn();
   const reportError = vi.fn();
+  const schemasForSource = vi.fn(
+    (_sourcePath: string, _targetPaths: ReadonlySet<string>) => schemas,
+  );
   const parent = document.body.appendChild(document.createElement("div"));
   view = new EditorView({
     parent,
@@ -55,7 +58,7 @@ function mount(
           mutations,
           registry,
           sourcePath: () => "Plan.md",
-          schemasForSource: () => schemas,
+          schemasForSource,
           valuesForTarget: (targetPath) => store.entries(targetPath),
           materialize,
           layoutForSource: () => layout,
@@ -65,7 +68,15 @@ function mount(
       ],
     }),
   });
-  return { parent, registry, store, mutations, chooseFields, reportError };
+  return {
+    parent,
+    registry,
+    store,
+    mutations,
+    chooseFields,
+    reportError,
+    schemasForSource,
+  };
 }
 
 describe("linked properties editor lifecycle", () => {
@@ -73,7 +84,13 @@ describe("linked properties editor lifecycle", () => {
     const schemas: readonly PropertySchema[] = [
       { key: "status", label: "Status", kind: "text", allowUnset: true },
     ];
-    const { parent, registry, store } = mount(schemas, { status: "todo" });
+    const { parent, registry, store, schemasForSource } = mount(schemas, {
+      status: "todo",
+    });
+    expect(schemasForSource).toHaveBeenCalledWith(
+      "Plan.md",
+      new Set(["notes/A.md"]),
+    );
     const widget = () =>
       parent.querySelector<HTMLElement>(".tree-editor-linked-properties");
     expect(widget()?.contentEditable).toBe("false");
@@ -241,6 +258,9 @@ describe("linked properties field selection and calculations", () => {
     const output = () => parent.querySelector<HTMLOutputElement>("output");
     expect(output()?.value).toBe("100");
     expect(output()?.getAttribute("aria-readonly")).toBe("true");
+    expect(
+      output()?.closest(".tree-editor-linked-properties__field--calculated"),
+    ).not.toBeNull();
     expect(store.read("notes/A.md", "labor_cost")).toBeUndefined();
     expect(materialize).not.toHaveBeenCalled();
 
@@ -349,6 +369,7 @@ describe("linked properties Markdown exclusions", () => {
       writer: store,
     });
     const parent = document.body.appendChild(document.createElement("div"));
+    const schemasForSource = vi.fn(() => []);
     view = new EditorView({
       parent,
       state: EditorState.create({
@@ -360,7 +381,7 @@ describe("linked properties Markdown exclusions", () => {
             mutations,
             registry,
             sourcePath: () => "Plan.md",
-            schemasForSource: () => [],
+            schemasForSource,
             valuesForTarget: (targetPath) => store.entries(targetPath),
             layoutForSource: () => "inline",
             chooseFields: () => undefined,
@@ -372,5 +393,9 @@ describe("linked properties Markdown exclusions", () => {
     expect(
       parent.querySelectorAll(".tree-editor-linked-properties"),
     ).toHaveLength(1);
+    expect(schemasForSource).toHaveBeenCalledWith(
+      "Plan.md",
+      new Set(["notes/A.md"]),
+    );
   });
 });

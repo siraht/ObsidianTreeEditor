@@ -9,6 +9,7 @@ export default defineConfig([
       "coverage/**",
       "node_modules/**",
       "scripts/**",
+      "test/**",
       "**/*.test.ts",
       "vite.config.ts",
     ],
@@ -19,14 +20,6 @@ export default defineConfig([
     languageOptions: {
       parser: tseslint.parser,
       parserOptions: { project: "./tsconfig.json" },
-    },
-  },
-  {
-    files: ["src/editor-extension.ts"],
-    rules: {
-      // CodeMirror widgets receive the owner Document explicitly so controls are
-      // created in the correct document when an editor is moved to a pop-out.
-      "obsidianmd/prefer-create-el": "off",
     },
   },
   {
