@@ -43,6 +43,7 @@ interface CanvasNodeData extends Record<string, unknown> {
   dependencyCount: number;
   openTask(id: string): void;
   togglePin(id: string): void;
+  nudgeTask(id: string, x: number, y: number): void;
 }
 
 interface CanvasEdgeData extends Record<string, unknown> {
@@ -102,7 +103,24 @@ const TaskCard = memo(function TaskCard({ data, selected }: NodeProps<CanvasNode
     task.identityStatus !== "resolved" ? "needs-identity" : "",
   ].filter(Boolean).join(" ");
   return (
-    <article className={classes} aria-label={`${task.title}. ${task.category}. ${cadenceLabel(task)}.`}>
+    <article
+      className={classes}
+      aria-label={`${task.title}. ${task.category}. ${cadenceLabel(task)}. Use arrow keys to move.`}
+      tabIndex={0}
+      onKeyDown={(event) => {
+        const distance = event.shiftKey ? 24 : 6;
+        const directions: Partial<Record<string, readonly [number, number]>> = {
+          ArrowLeft: [-distance, 0],
+          ArrowRight: [distance, 0],
+          ArrowUp: [0, -distance],
+          ArrowDown: [0, distance],
+        };
+        const direction = directions[event.key];
+        if (direction === undefined) return;
+        event.preventDefault();
+        data.nudgeTask(task.id, direction[0], direction[1]);
+      }}
+    >
       <Handle id="dependency-in" type="target" position={Position.Left} className="tree-task-node__handle tree-task-node__handle--in" aria-label={`Connect a prerequisite into ${task.title}`} />
       <div className="tree-task-node__eyebrow">
         <span>{task.nodeKind.replaceAll("_", " ")}</span>
@@ -228,6 +246,19 @@ function TaskCanvasApp({ graph, repository, initialState, saveState }: TaskCanva
     persist({ ...current, pinnedIds: [...pinned] });
   }, [persist]);
 
+  const nudgeTask = useCallback((id: string, x: number, y: number) => {
+    const currentNode = instance.current?.getNode(id);
+    if (currentNode === undefined) return;
+    const position = { x: currentNode.position.x + x, y: currentNode.position.y + y };
+    setNodes((current) => current.map((node) => node.id === id ? { ...node, position } : node));
+    const current = settingsRef.current;
+    persist({
+      ...current,
+      positions: { ...current.positions, [id]: position },
+      pinnedIds: [...new Set([...current.pinnedIds, id])],
+    });
+  }, [persist]);
+
   useEffect(() => {
     let current = true;
     const pinned = new Set(settings.pinnedIds);
@@ -252,6 +283,7 @@ function TaskCanvasApp({ graph, repository, initialState, saveState }: TaskCanva
           dependencyCount: dependencyCount.get(task.id) ?? 0,
           openTask,
           togglePin,
+          nudgeTask,
         },
         ariaLabel: `${task.title}, ${task.category}`,
       })));
@@ -259,7 +291,7 @@ function TaskCanvasApp({ graph, repository, initialState, saveState }: TaskCanva
       setStatus(`${selection.nodes.length} tasks · ${selection.edges.length} operational dependencies`);
     }).catch((error: unknown) => setStatus(`Layout failed: ${String(error)}`));
     return () => { current = false; };
-  }, [layoutRevision, openTask, selection, settings.mode, settings.pinnedIds, settings.positions, settings.profileKey, settings.visibleBadges, togglePin]);
+  }, [layoutRevision, nudgeTask, openTask, selection, settings.mode, settings.pinnedIds, settings.positions, settings.profileKey, settings.visibleBadges, togglePin]);
 
   const onNodesChange = useCallback((changes: NodeChange<CanvasNode>[]) => {
     setNodes((current) => applyNodeChanges(changes, current));
