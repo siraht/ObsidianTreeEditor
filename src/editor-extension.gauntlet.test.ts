@@ -123,6 +123,12 @@ describe("Gauntlet typed control boundaries", () => {
       ".tree-editor-linked-properties__multi-panel input",
     );
     owners[0]?.click();
+    expect(store.read("notes/A.md", "owners")).toEqual(["Ada", "Grace"]);
+    parent
+      .querySelector<HTMLButtonElement>(
+        ".tree-editor-linked-properties__multi-actions .mod-cta",
+      )
+      ?.click();
     await vi.waitFor(() =>
       expect(store.read("notes/A.md", "owners")).toEqual(["Grace"]),
     );

@@ -51,3 +51,19 @@ The built-in `status`, `priority`, `due`, `estimate`, and `done` definitions cov
 frontmatter. Additional existing keys are discovered and conservatively typed from cached
 frontmatter. Definitions created in the in-note editor are persisted in `data.json`; configured
 types and enum options always take precedence over inference.
+
+## Multi-select fields
+
+Array-valued frontmatter is automatically detected as a **Multi-select** field. To create or
+customize one without opening Obsidian Settings:
+
+1. Click **Fields** on any linked-note property rail.
+2. Select the frontmatter key, then click its **Configure** button.
+3. Choose **Multi-select** and enter one stored value per line. Use
+   `value | Visible label` when the displayed label should differ from the YAML value.
+4. Save the control and apply the field selection to the source note.
+
+The row control opens a checkbox picker. Make any number of changes and press **Apply** once; the
+plugin writes the selected values to the linked note as a YAML array in one serialized update.
+Clearing every checkbox removes the property when clearing is allowed. Existing values that are not
+in the configured option list remain visible as unknown choices until explicitly removed.

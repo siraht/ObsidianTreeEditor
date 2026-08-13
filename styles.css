@@ -195,6 +195,15 @@ input.tree-editor-linked-properties__control[type="checkbox"] {
   white-space: nowrap;
 }
 
+.tree-editor-linked-properties__multi-actions {
+  border-block-start: 1px solid var(--background-modifier-border);
+  display: flex;
+  gap: 0.4rem;
+  justify-content: flex-end;
+  margin-block-start: 0.2rem;
+  padding-block-start: 0.5rem;
+}
+
 .tree-editor-linked-properties__control:focus {
   box-shadow: none;
   outline: none;
