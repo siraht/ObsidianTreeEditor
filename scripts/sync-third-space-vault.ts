@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import {
   mkdir,
+  readdir,
   readFile,
   rename,
   stat,
@@ -243,10 +244,16 @@ async function loadVault(vault: string): Promise<{
 }> {
   const manifest = JSON.parse(await readFile(join(vault, ".third-space/manifest.json"), "utf8")) as OpsSyncManifest;
   const base = JSON.parse(await readFile(join(vault, ".third-space/base-document.json"), "utf8")) as OutlineDocumentSource;
-  const paths = [
-    ...base.nodes.map((node) => taskPath(node)),
-    ...THIRD_SPACE_PROFILES.map((profile) => profile.path),
-  ];
+  const paths: string[] = [];
+  const visit = async (directory: string): Promise<void> => {
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      if (entry.name.startsWith(".") || entry.name === "Attachments") continue;
+      const absolute = join(directory, entry.name);
+      if (entry.isDirectory()) await visit(absolute);
+      else if (entry.isFile() && entry.name.endsWith(".md")) paths.push(relative(vault, absolute));
+    }
+  };
+  await visit(vault);
   const notes: NoteRecord[] = [];
   for (const path of paths) {
     const absolute = join(vault, path);
@@ -326,12 +333,13 @@ async function pull(args: ParsedArguments): Promise<void> {
 async function verify(args: ParsedArguments): Promise<void> {
   const current = await loadVault(args.vault);
   const comparison = compareVault(current.base, current.notes);
-  const missing = current.base.nodes.length - comparison.graph.nodes.length;
+  const presentIds = new Set(comparison.graph.nodes.map((node) => node.id));
+  const missing = current.base.nodes.filter((node) => !presentIds.has(node.id));
   const roundTrip = verifyRoundTrip(current.base, current.manifest);
   const issues = [
     ...comparison.graph.issues.map((issue) => issue.message),
     ...roundTrip,
-    ...(missing === 0 ? [] : [`${missing} task notes are missing.`]),
+    ...(missing.length === 0 ? [] : [`${missing.length} task notes are missing: ${missing.map((node) => node.id).join(", ")}.`]),
   ];
   console.log(
     JSON.stringify(

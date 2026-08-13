@@ -1,4 +1,4 @@
-import { normalizePath, TFile, type App } from "obsidian";
+import { normalizePath, TFile, TFolder, type App } from "obsidian";
 import type { TaskGraph, TaskGraphEdge } from "./task-graph.ts";
 import { buildTaskGraph } from "./task-graph.ts";
 
@@ -43,6 +43,9 @@ export class TaskGraphRepository {
     const timestamp = new Date().toISOString().replace(/[.:]/gu, "-");
     const path = normalizePath(`Inbox/New task ${timestamp}.md`);
     const content = `---\nthird_space_type: third-space-task\ntask_id: ${id}\ntitle: New task\nnode_kind: task_proposal\nparent_task_id: null\norder_key: proposal\nnode_version: 1\narchived: false\ncategory: Unclassified\npriority: P3\ncounts_toward_progress: true\nhands_on_minutes: null\nelapsed_minutes: null\nseason_start: null\nseason_end: null\nmanager_notes: ''\nassignments: {}\noccurrence_schedules: {}\ndependencies: []\ncanonical_task_id: ''\nsubtask_path: ''\naction_kind: ''\ntarget_ids: []\nobject_ids: []\ntool_ids: []\nsupply_ids: []\nsop_ids: []\ncondition_ids: []\nidentity_status: proposal\nprotected_source: {}\n---\n# New task\n\nDescribe and classify the task here. Resolve its canonical identity through the guarded sync workflow before publication.\n`;
+    const inbox = this.#app.vault.getAbstractFileByPath("Inbox");
+    if (inbox === null) await this.#app.vault.createFolder("Inbox");
+    else if (!(inbox instanceof TFolder)) throw new Error("Inbox exists but is not a folder.");
     const file = await this.#app.vault.create(path, content);
     await this.#app.workspace.getLeaf(false).openFile(file);
     return id;
@@ -99,4 +102,3 @@ export class TaskGraphRepository {
     return file;
   }
 }
-
