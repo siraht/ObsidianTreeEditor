@@ -1,4 +1,5 @@
-export type PropertyKind = "text" | "number" | "boolean" | "date" | "enum" | "multi-enum";
+export type PropertyKind =
+  "text" | "number" | "boolean" | "date" | "enum" | "multi-enum";
 
 export interface PropertyOption {
   value: string;

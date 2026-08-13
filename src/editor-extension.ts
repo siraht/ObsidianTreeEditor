@@ -1,20 +1,26 @@
-import { StateEffect, type Extension, type Range, type Text } from "@codemirror/state";
+import {
+  StateEffect,
+  type Extension,
+  type Range,
+  type Text,
+} from "@codemirror/state";
 import {
   Decoration,
   EditorView,
   ViewPlugin,
   WidgetType,
   type DecorationSet,
-  type ViewUpdate
+  type ViewUpdate,
 } from "@codemirror/view";
 import type {
   LinkedPropertyReader,
   LinkResolver,
   ParsedPropertyValue,
   PropertyMutationStatus,
+  PropertyOption,
   PropertySchema,
   PropertyValue,
-  ResolvedLinkedTarget
+  ResolvedLinkedTarget,
 } from "./contracts.ts";
 import { evaluateCalculation } from "./calculations.ts";
 import { controlValue } from "./control-value.ts";
@@ -36,7 +42,11 @@ export class LinkedPropertiesViewRegistry {
   readonly #horizontalOffsets = new Map<string, number>();
   #openMultiPicker: { key: string; values: string[] } | null = null;
 
-  update(view: EditorView, sourcePath: string | null, targets: ReadonlySet<string>): void {
+  update(
+    view: EditorView,
+    sourcePath: string | null,
+    targets: ReadonlySet<string>,
+  ): void {
     this.#views.set(view, { sourcePath, targets: new Set(targets) });
   }
 
@@ -63,7 +73,7 @@ export class LinkedPropertiesViewRegistry {
         entry.sourcePath === newPath ||
         entry.targets.has(oldPath) ||
         entry.targets.has(newPath),
-      "rename"
+      "rename",
     );
   }
 
@@ -72,7 +82,9 @@ export class LinkedPropertiesViewRegistry {
   }
 
   multiPickerValues(key: string): readonly string[] | null {
-    return this.#openMultiPicker?.key === key ? this.#openMultiPicker.values : null;
+    return this.#openMultiPicker?.key === key
+      ? this.#openMultiPicker.values
+      : null;
   }
 
   keepMultiPickerOpen(key: string, values: readonly string[]): void {
@@ -85,23 +97,34 @@ export class LinkedPropertiesViewRegistry {
     }
   }
 
-  syncHorizontalScroll(sourcePath: string, scrollLeft: number, origin: HTMLElement): void {
+  syncHorizontalScroll(
+    sourcePath: string,
+    scrollLeft: number,
+    origin: HTMLElement,
+  ): void {
     this.#horizontalOffsets.set(sourcePath, scrollLeft);
     for (const [view, entry] of this.#views) {
       if (entry.sourcePath !== sourcePath) {
         continue;
       }
       for (const rail of view.dom.querySelectorAll<HTMLElement>(
-        ".tree-editor-linked-properties--table"
+        ".tree-editor-linked-properties--table",
       )) {
-        if (rail !== origin && rail.dataset.sourcePath === sourcePath && rail.scrollLeft !== scrollLeft) {
+        if (
+          rail !== origin &&
+          rail.dataset.sourcePath === sourcePath &&
+          rail.scrollLeft !== scrollLeft
+        ) {
           rail.scrollLeft = scrollLeft;
         }
       }
     }
   }
 
-  #refreshMatching(predicate: (entry: ViewDependencies) => boolean, reason: string): void {
+  #refreshMatching(
+    predicate: (entry: ViewDependencies) => boolean,
+    reason: string,
+  ): void {
     for (const [view, entry] of this.#views) {
       if (predicate(entry)) {
         view.dispatch({ effects: refreshLinkedProperties.of(reason) });
@@ -118,7 +141,11 @@ export interface LinkedPropertiesExtensionOptions {
   sourcePath(view: EditorView): string | null;
   schemasForSource(sourcePath: string): readonly PropertySchema[];
   valuesForTarget(targetPath: string): Readonly<Record<string, unknown>>;
-  materialize?(targetPath: string, schema: PropertySchema, value: PropertyValue | undefined): void;
+  materialize?(
+    targetPath: string,
+    schema: PropertySchema,
+    value: PropertyValue | undefined,
+  ): void;
   layoutForSource(sourcePath: string): LinkedFieldsLayout;
   chooseFields(sourcePath: string): void;
   reportError(message: string): void;
@@ -141,7 +168,17 @@ interface WidgetData {
   layout: LinkedFieldsLayout;
 }
 
-function fieldState(field: FieldData): "valid" | "unset" | "invalid" | "unknown" {
+interface MultiPickerContext {
+  field: FieldData;
+  multi: HTMLElement;
+  summary: HTMLButtonElement;
+  pickerKey: string;
+  values: Set<string>;
+}
+
+function fieldState(
+  field: FieldData,
+): "valid" | "unset" | "invalid" | "unknown" {
   return field.parsed.status === "valid" && !field.parsed.knownOption
     ? "unknown"
     : field.parsed.status;
@@ -153,6 +190,62 @@ function rawControlValue(field: FieldData): PropertyValue | undefined {
 
 function stopEditorEvent(event: Event): void {
   event.stopPropagation();
+}
+
+interface FocusSelection {
+  start: number | null;
+  end: number | null;
+}
+
+function canRestoreFocus(
+  document: Document,
+  control: HTMLElement,
+  ariaLabel: string,
+): boolean {
+  const current = document.activeElement;
+  return (
+    current === null ||
+    current === control ||
+    current === document.body ||
+    current === document.documentElement ||
+    current.getAttribute("aria-label") === ariaLabel
+  );
+}
+
+function restoreSelection(
+  target: HTMLElement | null | undefined,
+  selection: FocusSelection | null,
+): void {
+  if (selection === null || !(target instanceof HTMLInputElement)) return;
+  if (target.type === "number" || target.type === "date") return;
+  target.setSelectionRange(selection.start, selection.end);
+}
+
+function restoreWidgetFocus(
+  control: HTMLElement,
+  widgetId: string,
+  ariaLabel: string,
+  selection: FocusSelection | null,
+): void {
+  const document = control.ownerDocument;
+  if (!canRestoreFocus(document, control, ariaLabel)) return;
+  const widget = [
+    ...document.querySelectorAll<HTMLElement>(".tree-editor-linked-properties"),
+  ].find((candidate) => candidate.dataset.widgetId === widgetId);
+  const replacement = [
+    ...(widget?.querySelectorAll<HTMLElement>(
+      ".tree-editor-linked-properties__control",
+    ) ?? []),
+  ].find((candidate) => candidate.getAttribute("aria-label") === ariaLabel);
+  const focusTarget = replacement?.matches(
+    ".tree-editor-linked-properties__multi",
+  )
+    ? replacement.querySelector<HTMLElement>(
+        ".tree-editor-linked-properties__multi-trigger",
+      )
+    : replacement;
+  focusTarget?.focus();
+  restoreSelection(focusTarget, selection);
 }
 
 class LinkedPropertyWidget extends WidgetType {
@@ -171,75 +264,103 @@ class LinkedPropertyWidget extends WidgetType {
 
   toDOM(view: EditorView): HTMLElement {
     const document = view.dom.ownerDocument;
+    const container = this.#createContainer(document);
+    const rail = document.createElement("span");
+    rail.className = "tree-editor-linked-properties__rail";
+    if (this.#data.layout === "table") this.#configureTable(container, rail);
+    container.append(rail);
+    rail.append(this.#createTarget(document));
+    for (const field of this.#data.fields) {
+      rail.append(this.#createField(document, field));
+    }
+    rail.append(this.#createChooser(document));
+    return container;
+  }
+
+  #createContainer(document: Document): HTMLElement {
     const container = document.createElement("span");
     container.className = `tree-editor-linked-properties tree-editor-linked-properties--${this.#data.layout}`;
     container.contentEditable = "false";
     container.setAttribute("role", "group");
     container.dataset.widgetId = this.#data.widgetId;
     container.dataset.sourcePath = this.#data.sourcePath;
+    const scrolling =
+      this.#data.layout === "table" ? "; horizontally scrollable columns" : "";
     container.setAttribute(
       "aria-label",
-      `${this.#data.target.name} linked-note properties${this.#data.layout === "table" ? "; horizontally scrollable columns" : ""}`
+      `${this.#data.target.name} linked-note properties${scrolling}`,
     );
     container.addEventListener("mousedown", stopEditorEvent);
     container.addEventListener("pointerdown", stopEditorEvent);
+    return container;
+  }
 
-    const rail = document.createElement("span");
-    rail.className = "tree-editor-linked-properties__rail";
-    if (this.#data.layout === "table") {
-      container.tabIndex = 0;
-      container.title = "Linked fields in aligned columns. Scroll horizontally to see more.";
-      rail.style.gridTemplateColumns = [
-        "minmax(8rem, 1fr)",
-        ...this.#data.fields.map(() => "11rem"),
-        "4.5rem"
-      ].join(" ");
-      window.requestAnimationFrame(() => {
-        if (container.isConnected) {
-          container.scrollLeft = this.#options.registry.horizontalOffset(this.#data.sourcePath);
-        }
-      });
-      container.addEventListener("scroll", () => {
-        if (!container.isConnected) {
-          return;
-        }
-        this.#options.registry.syncHorizontalScroll(
+  #configureTable(container: HTMLElement, rail: HTMLElement): void {
+    container.tabIndex = 0;
+    container.title =
+      "Linked fields in aligned columns. Scroll horizontally to see more.";
+    rail.style.gridTemplateColumns = [
+      "minmax(8rem, 1fr)",
+      ...this.#data.fields.map(() => "11rem"),
+      "4.5rem",
+    ].join(" ");
+    window.requestAnimationFrame(() => {
+      if (container.isConnected) {
+        container.scrollLeft = this.#options.registry.horizontalOffset(
           this.#data.sourcePath,
-          container.scrollLeft,
-          container
         );
-      });
-      container.addEventListener("wheel", (event) => {
-        if (event.shiftKey && event.deltaY !== 0) {
-          event.preventDefault();
-          container.scrollLeft += event.deltaY;
-        }
-      }, { passive: false });
-    }
-    container.append(rail);
+      }
+    });
+    container.addEventListener("scroll", () =>
+      this.#synchronizeScroll(container),
+    );
+    container.addEventListener(
+      "wheel",
+      (event) => this.#shiftWheel(container, event),
+      {
+        passive: false,
+      },
+    );
+  }
 
+  #synchronizeScroll(container: HTMLElement): void {
+    if (!container.isConnected) return;
+    this.#options.registry.syncHorizontalScroll(
+      this.#data.sourcePath,
+      container.scrollLeft,
+      container,
+    );
+  }
+
+  #shiftWheel(container: HTMLElement, event: WheelEvent): void {
+    if (!event.shiftKey || event.deltaY === 0) return;
+    event.preventDefault();
+    container.scrollLeft += event.deltaY;
+  }
+
+  #createTarget(document: Document): HTMLElement {
     const target = document.createElement("span");
     target.className = "tree-editor-linked-properties__target";
     target.textContent = this.#data.target.name;
     target.title = this.#data.target.path;
-    rail.append(target);
+    return target;
+  }
 
-    for (const field of this.#data.fields) {
-      rail.append(this.#createField(document, field));
-    }
-
+  #createChooser(document: Document): HTMLElement {
     const choose = document.createElement("button");
     choose.type = "button";
     choose.className = "tree-editor-linked-properties__choose";
     choose.textContent = "Fields";
     choose.title = `Choose properties shown for every linked item in ${this.#data.sourcePath}`;
-    choose.setAttribute("aria-label", `Choose visible linked-note fields for ${this.#data.sourcePath}`);
+    choose.setAttribute(
+      "aria-label",
+      `Choose visible linked-note fields for ${this.#data.sourcePath}`,
+    );
     choose.addEventListener("click", (event) => {
       stopEditorEvent(event);
       this.#options.chooseFields(this.#data.sourcePath);
     });
-    rail.append(choose);
-    return container;
+    return choose;
   }
 
   ignoreEvent(): boolean {
@@ -252,7 +373,8 @@ class LinkedPropertyWidget extends WidgetType {
     wrapper.className = `tree-editor-linked-properties__field tree-editor-linked-properties__field--${state}`;
     wrapper.setAttribute("role", "group");
     wrapper.setAttribute("aria-label", `${field.schema.label} field`);
-    wrapper.title = field.calculationError ??
+    wrapper.title =
+      field.calculationError ??
       `${this.#data.target.path} — ${field.schema.label}: ${field.displayValue}`;
 
     const label = document.createElement("span");
@@ -262,12 +384,30 @@ class LinkedPropertyWidget extends WidgetType {
 
     const control = this.#createControl(document, field);
     control.classList.add("tree-editor-linked-properties__control");
-    control.setAttribute("aria-label", `${field.schema.label} for ${this.#data.target.name}`);
-    for (const eventName of ["keydown", "keyup", "keypress", "input", "change", "click"]) {
+    control.setAttribute(
+      "aria-label",
+      `${field.schema.label} for ${this.#data.target.name}`,
+    );
+    for (const eventName of [
+      "keydown",
+      "keyup",
+      "keypress",
+      "input",
+      "change",
+      "click",
+    ]) {
       control.addEventListener(eventName, stopEditorEvent);
     }
     wrapper.append(control);
+    wrapper.append(this.#createStatus(document, field, state));
+    return wrapper;
+  }
 
+  #createStatus(
+    document: Document,
+    field: FieldData,
+    state: ReturnType<typeof fieldState>,
+  ): HTMLElement {
     const status = document.createElement("span");
     status.className = `tree-editor-linked-properties__status tree-editor-linked-properties__status--${field.status.state}`;
     status.setAttribute("aria-live", "polite");
@@ -282,222 +422,349 @@ class LinkedPropertyWidget extends WidgetType {
       status.title = field.status.message;
     } else if (state === "invalid" || state === "unknown") {
       status.textContent = "!";
-      status.title = state === "invalid"
-        ? field.calculationError ?? "Invalid stored value"
-        : "Unknown configured option";
+      status.title =
+        state === "invalid"
+          ? (field.calculationError ?? "Invalid stored value")
+          : "Unknown configured option";
     }
-    wrapper.append(status);
-    return wrapper;
+    return status;
   }
 
   #createControl(document: Document, field: FieldData): HTMLElement {
     const current = rawControlValue(field);
-    if (field.calculated) {
-      const output = document.createElement("output");
-      output.className = "tree-editor-linked-properties__calculation";
-      output.textContent = field.displayValue;
-      output.setAttribute("aria-readonly", "true");
-      return output;
-    }
-    if (field.schema.kind === "boolean") {
-      if (field.schema.allowUnset !== false) {
-        const select = document.createElement("select");
-        const booleanOptions: readonly (readonly [string, string])[] = [
-          ["", "Unset"],
-          ["true", "Yes"],
-          ["false", "No"]
-        ];
-        for (const [value, label] of booleanOptions) {
-          const option = document.createElement("option");
-          option.value = value;
-          option.textContent = label;
-          select.append(option);
-        }
-        select.value = current === undefined ? "" : current === true ? "true" : "false";
-        select.addEventListener("change", () => {
-          if (select.value === "") {
-            this.#commit(field.schema, "", select);
-          } else {
-            this.#commit(field.schema, select.value === "true", select);
-          }
-        });
-        return select;
-      }
+    if (field.calculated) return this.#createCalculated(document, field);
+    if (field.schema.kind === "boolean")
+      return this.#createBoolean(document, field, current);
+    if (field.schema.kind === "multi-enum")
+      return this.#createMulti(document, field, current);
+    if (field.schema.kind === "enum")
+      return this.#createEnum(document, field, current);
+    return this.#createScalar(document, field, current);
+  }
+
+  #createCalculated(document: Document, field: FieldData): HTMLElement {
+    const output = document.createElement("output");
+    output.className = "tree-editor-linked-properties__calculation";
+    output.textContent = field.displayValue;
+    output.setAttribute("aria-readonly", "true");
+    return output;
+  }
+
+  #createBoolean(
+    document: Document,
+    field: FieldData,
+    current: PropertyValue | undefined,
+  ): HTMLElement {
+    if (field.schema.allowUnset === false) {
       const checkbox = document.createElement("input");
       checkbox.type = "checkbox";
       checkbox.checked = current === true;
       checkbox.addEventListener("change", () =>
-        this.#commit(field.schema, checkbox.checked, checkbox)
+        this.#commit(field.schema, checkbox.checked, checkbox),
       );
       return checkbox;
     }
-
-    if (field.schema.kind === "multi-enum") {
-      const multi = document.createElement("span");
-      multi.className = "tree-editor-linked-properties__multi";
-      const summary = document.createElement("button");
-      summary.type = "button";
-      summary.className = "tree-editor-linked-properties__multi-trigger";
-      const pickerKey = JSON.stringify([this.#data.widgetId, field.schema.key]);
-      const persistedValues = Array.isArray(current) ? current : [];
-      const currentValues = new Set(
-        this.#options.registry.multiPickerValues(pickerKey) ?? persistedValues
-      );
-      summary.textContent = currentValues.size === 0 ? "Unset" : [...currentValues].join(", ");
-      summary.setAttribute(
-        "aria-label",
-        `${field.schema.label} for ${this.#data.target.name}: ${summary.textContent}`
-      );
-      summary.setAttribute("aria-haspopup", "dialog");
-      summary.setAttribute("aria-expanded", "false");
-      multi.append(summary);
-      const panel = document.createElement("span");
-      panel.className = "tree-editor-linked-properties__multi-panel";
-      panel.setAttribute("popover", "auto");
-      panel.setAttribute("role", "dialog");
-      panel.setAttribute("aria-label", `${field.schema.label} options for ${this.#data.target.name}`);
-      const values = new Set(currentValues);
-      const options = [...(field.schema.options ?? [])];
-      for (const unknown of [...currentValues].filter(
-        (value) => !options.some((option) => option.value === value)
-      )) {
-        options.push({ value: unknown, label: `${unknown} (unknown)` });
-      }
-      for (const option of options) {
-        const label = document.createElement("label");
-        const checkbox = document.createElement("input");
-        checkbox.type = "checkbox";
-        checkbox.checked = values.has(option.value);
-        checkbox.addEventListener("change", () => {
-          if (checkbox.checked) {
-            values.add(option.value);
-          } else {
-            values.delete(option.value);
-          }
-          const selected = [...values];
-          summary.textContent = selected.length === 0 ? "Unset" : selected.join(", ");
-          summary.setAttribute(
-            "aria-label",
-            `${field.schema.label} for ${this.#data.target.name}: ${summary.textContent}`
-          );
-          this.#options.registry.keepMultiPickerOpen(pickerKey, selected);
-          void this.#commit(field.schema, selected, multi).catch(() => {
-            this.#options.registry.closeMultiPicker(pickerKey);
-            this.#options.registry.refreshTarget(this.#data.target.path, "multi-select-error");
-          });
-        });
-        label.append(checkbox, document.createTextNode(option.label));
-        panel.append(label);
-      }
-      panel.addEventListener("toggle", () => {
-        const open = panel.matches(":popover-open");
-        summary.setAttribute("aria-expanded", String(open));
-        if (!open && multi.isConnected) {
-          this.#options.registry.closeMultiPicker(pickerKey);
-        }
-      });
-      const openPanel = (): void => {
-        if (typeof panel.showPopover !== "function") {
-          return;
-        }
-        const rect = summary.getBoundingClientRect();
-        panel.style.insetInlineStart = `${Math.min(rect.left, window.innerWidth - 220)}px`;
-        panel.style.insetBlockStart = `${Math.min(rect.bottom + 4, window.innerHeight - 240)}px`;
-        panel.showPopover();
-      };
-      summary.addEventListener("click", () => {
-        if (panel.matches(":popover-open")) {
-          this.#options.registry.closeMultiPicker(pickerKey);
-          panel.hidePopover();
-          return;
-        }
-        this.#options.registry.keepMultiPickerOpen(pickerKey, [...values]);
-        openPanel();
-      });
-      multi.append(panel);
-      if (this.#options.registry.multiPickerValues(pickerKey) !== null) {
-        window.requestAnimationFrame(() => {
-          if (multi.isConnected && !panel.matches(":popover-open")) {
-            openPanel();
-          }
-        });
-      }
-      return multi;
+    const select = document.createElement("select");
+    for (const [value, label] of [
+      ["", "Unset"],
+      ["true", "Yes"],
+      ["false", "No"],
+    ]) {
+      select.append(new Option(label, value));
     }
+    select.value = current === undefined ? "" : String(current);
+    select.addEventListener("change", () =>
+      this.#commit(
+        field.schema,
+        select.value === "" ? "" : select.value === "true",
+        select,
+      ),
+    );
+    return select;
+  }
 
-    if (field.schema.kind === "enum") {
-      const select = document.createElement("select");
-      const currentValues = new Set(
-        Array.isArray(current) ? current : typeof current === "string" ? [current] : []
-      );
-      if (field.schema.allowUnset !== false) {
-        const unset = document.createElement("option");
-        unset.value = "";
-        unset.textContent = "Unset";
-        select.append(unset);
-      }
-      for (const option of field.schema.options ?? []) {
-        const element = document.createElement("option");
-        element.value = option.value;
-        element.textContent = option.label;
-        element.selected = currentValues.has(option.value);
-        select.append(element);
-      }
-      for (const unknown of [...currentValues].filter(
-        (value) => !(field.schema.options ?? []).some((option) => option.value === value)
-      )) {
-        const element = document.createElement("option");
-        element.value = unknown;
-        element.textContent = `${unknown} (unknown)`;
-        element.selected = true;
-        element.dataset.unknown = "true";
-        select.append(element);
-      }
-      select.addEventListener("change", () => {
-        this.#commit(field.schema, select.value, select);
-      });
-      return select;
+  #createMulti(
+    document: Document,
+    field: FieldData,
+    current: PropertyValue | undefined,
+  ): HTMLElement {
+    const multi = document.createElement("span");
+    multi.className = "tree-editor-linked-properties__multi";
+    const pickerKey = JSON.stringify([this.#data.widgetId, field.schema.key]);
+    const persisted = Array.isArray(current) ? current : [];
+    const values = new Set(
+      this.#options.registry.multiPickerValues(pickerKey) ?? persisted,
+    );
+    const summary = this.#multiSummary(document, field, values);
+    const context = { field, multi, summary, pickerKey, values };
+    const panel = this.#multiPanel(document, context);
+    multi.append(summary, panel);
+    this.#restoreMultiPanel(multi, panel, pickerKey, () =>
+      this.#openPanel(summary, panel),
+    );
+    return multi;
+  }
+
+  #multiSummary(
+    document: Document,
+    field: FieldData,
+    values: ReadonlySet<string>,
+  ): HTMLButtonElement {
+    const summary = document.createElement("button");
+    summary.type = "button";
+    summary.className = "tree-editor-linked-properties__multi-trigger";
+    this.#updateMultiSummary(summary, field, values);
+    summary.setAttribute("aria-haspopup", "dialog");
+    summary.setAttribute("aria-expanded", "false");
+    return summary;
+  }
+
+  #multiPanel(document: Document, context: MultiPickerContext): HTMLElement {
+    const panel = document.createElement("span");
+    panel.className = "tree-editor-linked-properties__multi-panel";
+    panel.setAttribute("popover", "auto");
+    panel.setAttribute("role", "dialog");
+    panel.setAttribute(
+      "aria-label",
+      `${context.field.schema.label} options for ${this.#data.target.name}`,
+    );
+    for (const option of this.#multiOptions(context.field, context.values)) {
+      panel.append(this.#multiOption(document, context, option));
     }
+    panel.addEventListener("toggle", () =>
+      this.#multiToggle(
+        context.multi,
+        context.summary,
+        panel,
+        context.pickerKey,
+      ),
+    );
+    context.summary.addEventListener("click", () =>
+      this.#multiClick(
+        context.summary,
+        panel,
+        context.pickerKey,
+        context.values,
+      ),
+    );
+    return panel;
+  }
 
+  #multiOptions(
+    field: FieldData,
+    values: ReadonlySet<string>,
+  ): PropertyOption[] {
+    const options = [...(field.schema.options ?? [])];
+    for (const value of values) {
+      if (!options.some((option) => option.value === value)) {
+        options.push({ value, label: `${value} (unknown)` });
+      }
+    }
+    return options;
+  }
+
+  #multiOption(
+    document: Document,
+    context: MultiPickerContext,
+    option: PropertyOption,
+  ): HTMLElement {
+    const label = document.createElement("label");
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = context.values.has(option.value);
+    checkbox.addEventListener("change", () => {
+      if (checkbox.checked) context.values.add(option.value);
+      else context.values.delete(option.value);
+      this.#updateMultiSummary(context.summary, context.field, context.values);
+      const selected = [...context.values];
+      this.#options.registry.keepMultiPickerOpen(context.pickerKey, selected);
+      void this.#commit(context.field.schema, selected, context.multi).catch(
+        () => this.#multiFailure(context.pickerKey),
+      );
+    });
+    label.append(checkbox, document.createTextNode(option.label));
+    return label;
+  }
+
+  #updateMultiSummary(
+    summary: HTMLButtonElement,
+    field: FieldData,
+    values: ReadonlySet<string>,
+  ): void {
+    summary.textContent = values.size === 0 ? "Unset" : [...values].join(", ");
+    summary.setAttribute(
+      "aria-label",
+      `${field.schema.label} for ${this.#data.target.name}: ${summary.textContent}`,
+    );
+  }
+
+  #multiFailure(pickerKey: string): void {
+    this.#options.registry.closeMultiPicker(pickerKey);
+    this.#options.registry.refreshTarget(
+      this.#data.target.path,
+      "multi-select-error",
+    );
+  }
+
+  #multiToggle(
+    multi: HTMLElement,
+    summary: HTMLButtonElement,
+    panel: HTMLElement,
+    pickerKey: string,
+  ): void {
+    const open = panel.matches(":popover-open");
+    summary.setAttribute("aria-expanded", String(open));
+    if (!open && multi.isConnected)
+      this.#options.registry.closeMultiPicker(pickerKey);
+  }
+
+  #multiClick(
+    summary: HTMLButtonElement,
+    panel: HTMLElement,
+    pickerKey: string,
+    values: ReadonlySet<string>,
+  ): void {
+    if (panel.matches(":popover-open")) {
+      this.#options.registry.closeMultiPicker(pickerKey);
+      panel.hidePopover();
+      return;
+    }
+    this.#options.registry.keepMultiPickerOpen(pickerKey, [...values]);
+    this.#openPanel(summary, panel);
+  }
+
+  #openPanel(summary: HTMLElement, panel: HTMLElement): void {
+    if (typeof panel.showPopover !== "function") return;
+    const rect = summary.getBoundingClientRect();
+    panel.style.insetInlineStart = `${Math.min(rect.left, window.innerWidth - 220)}px`;
+    panel.style.insetBlockStart = `${Math.min(rect.bottom + 4, window.innerHeight - 240)}px`;
+    panel.showPopover();
+  }
+
+  #restoreMultiPanel(
+    multi: HTMLElement,
+    panel: HTMLElement,
+    pickerKey: string,
+    openPanel: () => void,
+  ): void {
+    if (this.#options.registry.multiPickerValues(pickerKey) === null) return;
+    window.requestAnimationFrame(() => {
+      if (multi.isConnected && !panel.matches(":popover-open")) openPanel();
+    });
+  }
+
+  #createEnum(
+    document: Document,
+    field: FieldData,
+    current: PropertyValue | undefined,
+  ): HTMLElement {
+    const select = document.createElement("select");
+    const currentValue = typeof current === "string" ? current : undefined;
+    if (field.schema.allowUnset !== false)
+      this.#appendOption(select, "", "Unset", false);
+    for (const option of field.schema.options ?? []) {
+      this.#appendOption(
+        select,
+        option.value,
+        option.label,
+        option.value === currentValue,
+      );
+    }
+    if (
+      currentValue !== undefined &&
+      !(field.schema.options ?? []).some(
+        (option) => option.value === currentValue,
+      )
+    ) {
+      const unknown = this.#appendOption(
+        select,
+        currentValue,
+        `${currentValue} (unknown)`,
+        true,
+      );
+      unknown.dataset.unknown = "true";
+    }
+    select.addEventListener("change", () =>
+      this.#commit(field.schema, select.value, select),
+    );
+    return select;
+  }
+
+  #appendOption(
+    select: HTMLSelectElement,
+    value: string,
+    label: string,
+    selected: boolean,
+  ): HTMLOptionElement {
+    const option = select.ownerDocument.createElement("option");
+    option.value = value;
+    option.textContent = label;
+    option.selected = selected;
+    select.append(option);
+    return option;
+  }
+
+  #createScalar(
+    document: Document,
+    field: FieldData,
+    current: PropertyValue | undefined,
+  ): HTMLElement {
     const input = document.createElement("input");
-    input.type = field.schema.kind === "date" ? "date" : field.schema.kind === "number" ? "number" : "text";
+    input.type =
+      field.schema.kind === "date"
+        ? "date"
+        : field.schema.kind === "number"
+          ? "number"
+          : "text";
     input.value = current === undefined ? "" : String(current);
     input.placeholder = field.displayValue;
-    let committedValue = input.value;
-    const commit = (): void => {
-      if (input.value === committedValue) {
-        return;
-      }
-      const candidate = input.value;
-      const parsed = controlValue(field.schema, candidate);
-      if (!parsed.ok) {
-        input.setCustomValidity(parsed.message);
-        input.reportValidity();
-        return;
-      }
-      input.setCustomValidity("");
-      committedValue = candidate;
-      this.#write(field.schema, parsed.value, input);
-    };
+    const committed = { value: input.value };
+    const commit = (): void => this.#commitScalar(input, field, committed);
     input.addEventListener("change", commit);
     input.addEventListener("blur", commit);
-    input.addEventListener("keydown", (event) => {
-      if (event.key === "Enter") {
-        event.preventDefault();
-        commit();
-      } else if (event.key === "Escape") {
-        input.value = current === undefined ? "" : String(current);
-        input.setCustomValidity("");
-        input.blur();
-      }
-    });
+    input.addEventListener("keydown", (event) =>
+      this.#scalarKey(event, input, current, commit),
+    );
     return input;
+  }
+
+  #commitScalar(
+    input: HTMLInputElement,
+    field: FieldData,
+    committed: { value: string },
+  ): void {
+    if (input.value === committed.value) return;
+    const parsed = controlValue(field.schema, input.value);
+    if (!parsed.ok) {
+      input.setCustomValidity(parsed.message);
+      input.reportValidity();
+      return;
+    }
+    input.setCustomValidity("");
+    committed.value = input.value;
+    this.#write(field.schema, parsed.value, input);
+  }
+
+  #scalarKey(
+    event: KeyboardEvent,
+    input: HTMLInputElement,
+    current: PropertyValue | undefined,
+    commit: () => void,
+  ): void {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      commit();
+    } else if (event.key === "Escape") {
+      input.value = current === undefined ? "" : String(current);
+      input.setCustomValidity("");
+      input.blur();
+    }
   }
 
   #commit(
     schema: PropertySchema,
     raw: string | boolean | readonly string[],
-    control: HTMLElement
+    control: HTMLElement,
   ): Promise<void> {
     const parsed = controlValue(schema, raw);
     if (!parsed.ok) {
@@ -510,19 +777,21 @@ class LinkedPropertyWidget extends WidgetType {
   #write(
     schema: PropertySchema,
     value: PropertyValue | undefined,
-    control: HTMLElement
+    control: HTMLElement,
   ): Promise<void> {
     const restoreFocus = this.#focusRestorer(control);
     const operation = this.#options.mutations.commit({
       targetPath: this.#data.target.path,
       propertyKey: schema.key,
-      value
+      value,
     });
-    void operation.catch((error: unknown) => this.#options.reportError(String(error))).finally(() => {
-      for (const delay of [0, 75, 250]) {
-        window.setTimeout(restoreFocus, delay);
-      }
-    });
+    void operation
+      .catch((error: unknown) => this.#options.reportError(String(error)))
+      .finally(() => {
+        for (const delay of [0, 75, 250]) {
+          window.setTimeout(restoreFocus, delay);
+        }
+      });
     return operation;
   }
 
@@ -532,42 +801,96 @@ class LinkedPropertyWidget extends WidgetType {
       return () => undefined;
     }
     const ariaLabel = control.getAttribute("aria-label");
-    const selection = control instanceof HTMLInputElement
-      ? { start: control.selectionStart, end: control.selectionEnd }
-      : null;
-    return () => {
-      const current = control.ownerDocument.activeElement;
-      if (
-        current !== null &&
-        current !== control.ownerDocument.body &&
-        current !== control.ownerDocument.documentElement &&
-        current.getAttribute("aria-label") !== ariaLabel
-      ) {
-        return;
-      }
-      const widget = [...control.ownerDocument.querySelectorAll<HTMLElement>(
-        ".tree-editor-linked-properties"
-      )].find((candidate) => candidate.dataset.widgetId === this.#data.widgetId);
-      if (widget === undefined || ariaLabel === null) {
-        return;
-      }
-      const replacement = [...widget.querySelectorAll<HTMLElement>(
-        ".tree-editor-linked-properties__control"
-      )].find((candidate) => candidate.getAttribute("aria-label") === ariaLabel);
-      const focusTarget = replacement?.matches(".tree-editor-linked-properties__multi")
-        ? replacement.querySelector<HTMLElement>(".tree-editor-linked-properties__multi-trigger")
-        : replacement;
-      focusTarget?.focus();
-      if (
-        selection !== null &&
-        focusTarget instanceof HTMLInputElement &&
-        focusTarget.type !== "number" &&
-        focusTarget.type !== "date"
-      ) {
-        focusTarget.setSelectionRange(selection.start, selection.end);
-      }
-    };
+    if (ariaLabel === null) return () => undefined;
+    const selection =
+      control instanceof HTMLInputElement
+        ? { start: control.selectionStart, end: control.selectionEnd }
+        : null;
+    return () =>
+      restoreWidgetFocus(control, this.#data.widgetId, ariaLabel, selection);
   }
+}
+
+function calculatedValue(
+  target: ResolvedLinkedTarget,
+  schema: PropertySchema,
+  options: LinkedPropertiesExtensionOptions,
+): { parsed: ParsedPropertyValue; error: string | undefined } {
+  const calculation = schema.calculation;
+  if (calculation === undefined) return storedValue(target, schema, options);
+  const result = evaluateCalculation(
+    calculation.formula,
+    options.valuesForTarget(target.path),
+  );
+  if (!result.ok) return invalidCalculation(calculation.formula, result.error);
+  const raw = calculationResultValue(schema, result.value);
+  const parsed = parsePropertyValue(schema, raw);
+  materializeValue(target, schema, parsed, options);
+  return { parsed, error: undefined };
+}
+
+function calculationResultValue(
+  schema: PropertySchema,
+  value: unknown,
+): unknown {
+  if (schema.kind === "text" && value != null) return String(value);
+  return value ?? undefined;
+}
+
+function materializeValue(
+  target: ResolvedLinkedTarget,
+  schema: PropertySchema,
+  parsed: ParsedPropertyValue,
+  options: LinkedPropertiesExtensionOptions,
+): void {
+  if (
+    schema.calculation?.mode !== "materialized" ||
+    parsed.status === "invalid"
+  ) {
+    return;
+  }
+  const value = parsed.status === "valid" ? parsed.value : undefined;
+  options.materialize?.(target.path, schema, value);
+}
+
+function storedValue(
+  target: ResolvedLinkedTarget,
+  schema: PropertySchema,
+  options: LinkedPropertiesExtensionOptions,
+): { parsed: ParsedPropertyValue; error: undefined } {
+  return {
+    parsed: parsePropertyValue(
+      schema,
+      options.reader.read(target.path, schema.key),
+    ),
+    error: undefined,
+  };
+}
+
+function invalidCalculation(
+  formula: string,
+  error: string,
+): { parsed: ParsedPropertyValue; error: string } {
+  return {
+    parsed: { status: "invalid", raw: formula, reason: error },
+    error,
+  };
+}
+
+function fieldData(
+  target: ResolvedLinkedTarget,
+  schema: PropertySchema,
+  options: LinkedPropertiesExtensionOptions,
+): FieldData {
+  const { parsed, error } = calculatedValue(target, schema, options);
+  return {
+    schema,
+    parsed,
+    displayValue: formatPropertyValue(parsed),
+    status: options.mutations.status(target.path, schema.key),
+    calculated: schema.calculation !== undefined,
+    calculationError: error,
+  };
 }
 
 function widgetData(
@@ -575,88 +898,117 @@ function widgetData(
   target: ResolvedLinkedTarget,
   lineFrom: number,
   schemas: readonly PropertySchema[],
-  options: LinkedPropertiesExtensionOptions
+  options: LinkedPropertiesExtensionOptions,
 ): WidgetData {
   return {
     widgetId: JSON.stringify([sourcePath, lineFrom, target.path]),
     sourcePath,
     target,
-    fields: schemas.map((schema) => {
-      const calculation = schema.calculation;
-      let parsed: ParsedPropertyValue;
-      let calculationError: string | undefined;
-      if (calculation === undefined) {
-        parsed = parsePropertyValue(schema, options.reader.read(target.path, schema.key));
-      } else {
-        const result = evaluateCalculation(
-          calculation.formula,
-          options.valuesForTarget(target.path)
-        );
-        if (!result.ok) {
-          calculationError = result.error;
-          parsed = { status: "invalid", raw: calculation.formula, reason: result.error };
-        } else {
-          const candidate =
-            result.value === null || result.value === undefined
-              ? undefined
-              : schema.kind === "text"
-                ? String(result.value)
-                : result.value;
-          parsed = parsePropertyValue(schema, candidate);
-          if (calculation.mode === "materialized" && parsed.status !== "invalid") {
-            options.materialize?.(
-              target.path,
-              schema,
-              parsed.status === "valid" ? parsed.value : undefined
-            );
-          }
-        }
-      }
-      return {
-        schema,
-        parsed,
-        displayValue: formatPropertyValue(parsed),
-        status: options.mutations.status(target.path, schema.key),
-        calculated: calculation !== undefined,
-        calculationError
-      };
-    }),
-    layout: options.layoutForSource(sourcePath)
+    fields: schemas.map((schema) => fieldData(target, schema, options)),
+    layout: options.layoutForSource(sourcePath),
   };
+}
+
+interface ExclusionState {
+  frontmatter: boolean;
+  fence: { marker: string; length: number } | null;
+}
+
+function fenceAtStart(text: string): { marker: string; length: number } | null {
+  const trimmed = text.trimStart();
+  const marker = trimmed[0];
+  if (marker !== "`" && marker !== "~") return null;
+  let length = 0;
+  while (trimmed[length] === marker) length += 1;
+  return length >= 3 ? { marker, length } : null;
+}
+
+function closesFence(
+  text: string,
+  fence: { marker: string; length: number },
+): boolean {
+  const trimmed = text.trim();
+  return (
+    trimmed.length >= fence.length &&
+    [...trimmed].every((character) => character === fence.marker)
+  );
+}
+
+function lineIsExcluded(
+  text: string,
+  lineNumber: number,
+  state: ExclusionState,
+): boolean {
+  if (state.frontmatter) {
+    if (lineNumber > 1 && text.trim() === "---") state.frontmatter = false;
+    return true;
+  }
+  if (state.fence !== null) {
+    if (closesFence(text, state.fence)) state.fence = null;
+    return true;
+  }
+  state.fence = fenceAtStart(text);
+  return state.fence !== null;
 }
 
 function excludedLines(document: Text): Set<number> {
   const excluded = new Set<number>();
-  let fence: { marker: string; length: number } | null = null;
-  let frontmatter = document.lines > 0 && document.line(1).text.trim() === "---";
+  const state: ExclusionState = {
+    fence: null,
+    frontmatter: document.lines > 0 && document.line(1).text.trim() === "---",
+  };
   for (let lineNumber = 1; lineNumber <= document.lines; lineNumber += 1) {
-    const text = document.line(lineNumber).text;
-    if (frontmatter) {
+    if (lineIsExcluded(document.line(lineNumber).text, lineNumber, state)) {
       excluded.add(lineNumber);
-      if (lineNumber > 1 && text.trim() === "---") {
-        frontmatter = false;
-      }
-      continue;
-    }
-    const match = /^\s*(`{3,}|~{3,})/.exec(text);
-    if (fence === null && match?.[1] !== undefined) {
-      fence = { marker: match[1][0] ?? "`", length: match[1].length };
-      excluded.add(lineNumber);
-    } else if (fence !== null) {
-      excluded.add(lineNumber);
-      const closing = new RegExp(`^\\s*${fence.marker}{${fence.length},}\\s*$`);
-      if (closing.test(text)) {
-        fence = null;
-      }
     }
   }
   return excluded;
 }
 
+function decorationsForLine(
+  line: ReturnType<Text["lineAt"]>,
+  sourcePath: string,
+  schemas: readonly PropertySchema[],
+  options: LinkedPropertiesExtensionOptions,
+): { ranges: Range<Decoration>[]; targetPath: string } | null {
+  const row = parseListRow(line.text, line.from);
+  if (row === null) return null;
+  const resolved = resolveSingleRowTarget(row, sourcePath, options.resolver);
+  if (resolved === null) return null;
+  const ranges: Range<Decoration>[] = [];
+  if (options.layoutForSource(sourcePath) === "table") {
+    ranges.push(
+      Decoration.line({
+        attributes: { class: "tree-editor-linked-properties-row--table" },
+      }).range(line.from),
+    );
+  }
+  ranges.push(
+    Decoration.widget({
+      widget: new LinkedPropertyWidget(
+        widgetData(
+          sourcePath,
+          resolved.target,
+          resolved.association.lineFrom,
+          schemas,
+          options,
+        ),
+        options,
+      ),
+      side: 1,
+    }).range(line.to),
+  );
+  return { ranges, targetPath: resolved.target.path };
+}
+
 function buildDecorations(
   view: EditorView,
-  options: LinkedPropertiesExtensionOptions
-): { decorations: DecorationSet; sourcePath: string | null; targets: Set<string> } {
+  options: LinkedPropertiesExtensionOptions,
+): {
+  decorations: DecorationSet;
+  sourcePath: string | null;
+  targets: Set<string>;
+} {
   const sourcePath = options.sourcePath(view);
   const targets = new Set<string>();
   if (sourcePath === null) {
@@ -668,53 +1020,59 @@ function buildDecorations(
   const ranges: Range<Decoration>[] = [];
   const visitedLines = new Set<number>();
   for (const visible of view.visibleRanges) {
-    let position = visible.from;
-    while (position <= visible.to) {
-      const line = view.state.doc.lineAt(position);
-      if (!visitedLines.has(line.from) && !excluded.has(line.number)) {
-        visitedLines.add(line.from);
-        const row = parseListRow(line.text, line.from);
-        if (row !== null) {
-          const resolved = resolveSingleRowTarget(row, sourcePath, options.resolver);
-          if (resolved !== null) {
-            targets.add(resolved.target.path);
-            if (options.layoutForSource(sourcePath) === "table") {
-              ranges.push(
-                Decoration.line({
-                  attributes: { class: "tree-editor-linked-properties-row--table" }
-                }).range(line.from)
-              );
-            }
-            ranges.push(
-              Decoration.widget({
-                widget: new LinkedPropertyWidget(
-                  widgetData(
-                    sourcePath,
-                    resolved.target,
-                    resolved.association.lineFrom,
-                    schemas,
-                    options
-                  ),
-                  options
-                ),
-                side: 1
-              }).range(line.to)
-            );
-          }
-        }
-      }
-      if (line.to >= visible.to || line.to === view.state.doc.length) {
-        break;
-      }
-      position = line.to + 1;
-    }
+    appendVisibleDecorations(
+      view,
+      visible,
+      { sourcePath, schemas, options, excluded, visitedLines },
+      ranges,
+      targets,
+    );
   }
 
   return { decorations: Decoration.set(ranges, true), sourcePath, targets };
 }
 
+interface DecorationContext {
+  sourcePath: string;
+  schemas: readonly PropertySchema[];
+  options: LinkedPropertiesExtensionOptions;
+  excluded: ReadonlySet<number>;
+  visitedLines: Set<number>;
+}
+
+function appendVisibleDecorations(
+  view: EditorView,
+  visible: { from: number; to: number },
+  context: DecorationContext,
+  ranges: Range<Decoration>[],
+  targets: Set<string>,
+): void {
+  let position = visible.from;
+  while (position <= visible.to) {
+    const line = view.state.doc.lineAt(position);
+    if (
+      !context.visitedLines.has(line.from) &&
+      !context.excluded.has(line.number)
+    ) {
+      context.visitedLines.add(line.from);
+      const decorated = decorationsForLine(
+        line,
+        context.sourcePath,
+        context.schemas,
+        context.options,
+      );
+      if (decorated !== null) {
+        targets.add(decorated.targetPath);
+        ranges.push(...decorated.ranges);
+      }
+    }
+    if (line.to >= visible.to || line.to === view.state.doc.length) break;
+    position = line.to + 1;
+  }
+}
+
 export function createLinkedPropertiesExtension(
-  options: LinkedPropertiesExtensionOptions
+  options: LinkedPropertiesExtensionOptions,
 ): Extension {
   return ViewPlugin.fromClass(
     class {
@@ -730,9 +1088,15 @@ export function createLinkedPropertiesExtension(
 
       update(update: ViewUpdate): void {
         const refreshRequested = update.transactions.some((transaction) =>
-          transaction.effects.some((effect) => effect.is(refreshLinkedProperties))
+          transaction.effects.some((effect) =>
+            effect.is(refreshLinkedProperties),
+          ),
         );
-        if (!update.docChanged && !update.viewportChanged && !refreshRequested) {
+        if (
+          !update.docChanged &&
+          !update.viewportChanged &&
+          !refreshRequested
+        ) {
           return;
         }
         const built = buildDecorations(update.view, options);
@@ -744,6 +1108,6 @@ export function createLinkedPropertiesExtension(
         options.registry.remove(this.#view);
       }
     },
-    { decorations: (plugin) => plugin.decorations }
+    { decorations: (plugin) => plugin.decorations },
   );
 }

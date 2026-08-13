@@ -2,7 +2,7 @@ import type {
   LinkedPropertyReader,
   LinkedPropertyWriter,
   PropertyMutationRequest,
-  PropertyMutationStatus
+  PropertyMutationStatus,
 } from "./contracts.ts";
 
 export interface PropertyMutationCoordinatorOptions {
@@ -49,34 +49,53 @@ export class PropertyMutationCoordinator {
   }
 
   status(targetPath: string, propertyKey: string): PropertyMutationStatus {
-    return this.#statuses.get(mutationKey(targetPath, propertyKey)) ?? { state: "idle" };
+    return (
+      this.#statuses.get(mutationKey(targetPath, propertyKey)) ?? {
+        state: "idle",
+      }
+    );
   }
 
   canUndo(): boolean {
     return this.#lastAccepted !== null;
   }
 
-  async commit(request: PropertyMutationRequest): Promise<void> {
+  async commit(
+    request: PropertyMutationRequest,
+    recordUndo = true,
+  ): Promise<void> {
     const key = mutationKey(request.targetPath, request.propertyKey);
     this.#pending.set(key, (this.#pending.get(key) ?? 0) + 1);
-    this.#setStatus(request.targetPath, request.propertyKey, { state: "saving" });
+    this.#setStatus(request.targetPath, request.propertyKey, {
+      state: "saving",
+    });
 
     return this.#enqueue(request.targetPath, async () => {
-      const previous = cloneValue(this.#reader.read(request.targetPath, request.propertyKey));
+      const previous = cloneValue(
+        this.#reader.read(request.targetPath, request.propertyKey),
+      );
       try {
-        await this.#writer.write(request.targetPath, request.propertyKey, request.value);
-        this.#lastAccepted = { ...request, previous };
+        await this.#writer.write(
+          request.targetPath,
+          request.propertyKey,
+          request.value,
+        );
+        if (recordUndo) {
+          this.#lastAccepted = { ...request, previous };
+        }
         const remaining = (this.#pending.get(key) ?? 1) - 1;
         this.#pending.set(key, remaining);
         if (remaining === 0) {
-          this.#setStatus(request.targetPath, request.propertyKey, { state: "saved" });
+          this.#setStatus(request.targetPath, request.propertyKey, {
+            state: "saved",
+          });
         }
       } catch (error) {
         const remaining = (this.#pending.get(key) ?? 1) - 1;
         this.#pending.set(key, remaining);
         this.#setStatus(request.targetPath, request.propertyKey, {
           state: "error",
-          message: errorMessage(error)
+          message: errorMessage(error),
         });
         throw error;
       }
@@ -89,18 +108,26 @@ export class PropertyMutationCoordinator {
       return false;
     }
     this.#lastAccepted = null;
-    this.#setStatus(accepted.targetPath, accepted.propertyKey, { state: "saving" });
+    this.#setStatus(accepted.targetPath, accepted.propertyKey, {
+      state: "saving",
+    });
     try {
       await this.#enqueue(accepted.targetPath, () =>
-        this.#writer.write(accepted.targetPath, accepted.propertyKey, accepted.previous)
+        this.#writer.write(
+          accepted.targetPath,
+          accepted.propertyKey,
+          accepted.previous,
+        ),
       );
-      this.#setStatus(accepted.targetPath, accepted.propertyKey, { state: "saved" });
+      this.#setStatus(accepted.targetPath, accepted.propertyKey, {
+        state: "saved",
+      });
       return true;
     } catch (error) {
       this.#lastAccepted = accepted;
       this.#setStatus(accepted.targetPath, accepted.propertyKey, {
         state: "error",
-        message: errorMessage(error)
+        message: errorMessage(error),
       });
       throw error;
     }
@@ -125,7 +152,10 @@ export class PropertyMutationCoordinator {
     }
   }
 
-  async #enqueue(targetPath: string, operation: () => Promise<void>): Promise<void> {
+  async #enqueue(
+    targetPath: string,
+    operation: () => Promise<void>,
+  ): Promise<void> {
     const previous = this.#queues.get(targetPath) ?? Promise.resolve();
     const current = previous.catch(() => undefined).then(operation);
     this.#queues.set(targetPath, current);
@@ -141,7 +171,7 @@ export class PropertyMutationCoordinator {
   #setStatus(
     targetPath: string,
     propertyKey: string,
-    status: PropertyMutationStatus
+    status: PropertyMutationStatus,
   ): void {
     this.#statuses.set(mutationKey(targetPath, propertyKey), status);
     this.#onStateChanged(targetPath, propertyKey);

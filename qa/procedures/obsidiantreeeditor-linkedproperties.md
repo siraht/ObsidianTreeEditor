@@ -43,7 +43,7 @@ output, uncaught console error, or inability to restore the fixture.
 | QA-008 | Edit a focused property, then move focus to Markdown before redraw.                     | Redraw preserves active control focus only while appropriate and never steals Markdown focus.                                                      |
 | QA-009 | Rename/delete source and target notes and edit frontmatter externally.                  | Configuration and rails refresh according to `OTE-LP-007`; source Markdown is not rewritten.                                                       |
 | QA-010 | Cold-restart Obsidian, inspect accessibility tree and console, then disable the plugin. | Configuration persists, controls have names/roles/states, no plugin errors appear, and all notes remain ordinary readable Markdown after rollback. |
-| QA-011 | Create virtual and saved calculations, then change their input frontmatter.             | Both displays recompute; the virtual output key stays absent; only the saved output key synchronizes; invalid formulas never write.                 |
+| QA-011 | Create virtual and saved calculations, then change their input frontmatter.             | Both displays recompute; the virtual output key stays absent; only the saved output key synchronizes; invalid formulas never write.                |
 
 ## Evidence and cleanup
 

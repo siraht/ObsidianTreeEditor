@@ -1,6 +1,14 @@
-export type CalculationValue = string | number | boolean | readonly unknown[] | null | undefined;
+export type CalculationValue =
+  string | number | boolean | readonly unknown[] | null | undefined;
 
-type TokenKind = "number" | "string" | "field" | "identifier" | "operator" | "punctuation" | "eof";
+type TokenKind =
+  | "number"
+  | "string"
+  | "field"
+  | "identifier"
+  | "operator"
+  | "punctuation"
+  | "eof";
 
 interface Token {
   kind: TokenKind;
@@ -25,98 +33,182 @@ export type CalculationResult =
   | { ok: false; error: string; dependencies: readonly string[] };
 
 const TWO_CHARACTER_OPERATORS = new Set(["&&", "||", "==", "!=", ">=", "<="]);
-const ONE_CHARACTER_OPERATORS = new Set(["+", "-", "*", "/", "%", "!", ">", "<"]);
+const ONE_CHARACTER_OPERATORS = new Set([
+  "+",
+  "-",
+  "*",
+  "/",
+  "%",
+  "!",
+  ">",
+  "<",
+]);
+const PUNCTUATION = new Set(["(", ")", ","]);
 
 function syntaxError(message: string, position: number): Error {
   return new Error(`${message} at character ${position + 1}`);
 }
 
-function tokenize(source: string): Token[] {
-  const tokens: Token[] = [];
-  let cursor = 0;
-  while (cursor < source.length) {
-    const character = source[cursor] as string;
-    if (/\s/u.test(character)) {
-      cursor += 1;
-      continue;
-    }
-    if (character === "{") {
-      const end = source.indexOf("}", cursor + 1);
-      if (end < 0) {
-        throw syntaxError("Unclosed frontmatter reference", cursor);
-      }
-      const key = source.slice(cursor + 1, end).trim();
-      if (key === "") {
-        throw syntaxError("Frontmatter reference may not be empty", cursor);
-      }
-      tokens.push({ kind: "field", text: key, position: cursor });
-      cursor = end + 1;
-      continue;
-    }
-    if (character === '"' || character === "'") {
-      const quote = character;
-      const start = cursor;
-      cursor += 1;
-      let value = "";
-      let closed = false;
-      while (cursor < source.length) {
-        const next = source[cursor] as string;
-        if (next === quote) {
-          cursor += 1;
-          closed = true;
-          break;
-        }
-        if (next === "\\") {
-          const escaped = source[cursor + 1];
-          if (escaped === undefined) {
-            throw syntaxError("Unclosed string", start);
-          }
-          const escapes: Record<string, string> = { n: "\n", r: "\r", t: "\t" };
-          value += escapes[escaped] ?? escaped;
-          cursor += 2;
-          continue;
-        }
-        value += next;
-        cursor += 1;
-      }
-      if (!closed) {
-        throw syntaxError("Unclosed string", start);
-      }
-      tokens.push({ kind: "string", text: value, position: start });
-      continue;
-    }
-    const number = source.slice(cursor).match(/^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?/iu)?.[0];
-    if (number !== undefined) {
-      tokens.push({ kind: "number", text: number, position: cursor });
-      cursor += number.length;
-      continue;
-    }
-    const identifier = source.slice(cursor).match(/^[A-Za-z_][A-Za-z0-9_]*/u)?.[0];
-    if (identifier !== undefined) {
-      tokens.push({ kind: "identifier", text: identifier, position: cursor });
-      cursor += identifier.length;
-      continue;
-    }
-    const pair = source.slice(cursor, cursor + 2);
-    if (TWO_CHARACTER_OPERATORS.has(pair)) {
-      tokens.push({ kind: "operator", text: pair, position: cursor });
-      cursor += 2;
-      continue;
-    }
-    if (ONE_CHARACTER_OPERATORS.has(character)) {
-      tokens.push({ kind: "operator", text: character, position: cursor });
-      cursor += 1;
-      continue;
-    }
-    if (character === "(" || character === ")" || character === ",") {
-      tokens.push({ kind: "punctuation", text: character, position: cursor });
-      cursor += 1;
-      continue;
-    }
-    throw syntaxError(`Unexpected ${JSON.stringify(character)}`, cursor);
+function isDigit(character: string | undefined): boolean {
+  return character !== undefined && character >= "0" && character <= "9";
+}
+
+function isIdentifierStart(character: string | undefined): boolean {
+  return (
+    character === "_" ||
+    (character !== undefined &&
+      ((character >= "A" && character <= "Z") ||
+        (character >= "a" && character <= "z")))
+  );
+}
+
+function isIdentifierPart(character: string | undefined): boolean {
+  return isIdentifierStart(character) || isDigit(character);
+}
+
+function isWhitespace(character: string): boolean {
+  return /\s/u.test(character);
+}
+
+function startsNumber(
+  character: string,
+  following: string | undefined,
+): boolean {
+  return isDigit(character) || (character === "." && isDigit(following));
+}
+
+class Tokenizer {
+  readonly #source: string;
+  #cursor = 0;
+
+  constructor(source: string) {
+    this.#source = source;
   }
-  tokens.push({ kind: "eof", text: "", position: source.length });
-  return tokens;
+
+  tokenize(): Token[] {
+    const tokens: Token[] = [];
+    while (this.#cursor < this.#source.length) {
+      const token = this.#next();
+      if (token) tokens.push(token);
+    }
+    tokens.push({ kind: "eof", text: "", position: this.#source.length });
+    return tokens;
+  }
+
+  #next(): Token | null {
+    const character = this.#source[this.#cursor] as string;
+    if (isWhitespace(character)) {
+      this.#cursor += 1;
+      return null;
+    }
+    if (character === "{") return this.#field();
+    if (['"', "'"].includes(character)) return this.#string(character);
+    if (startsNumber(character, this.#peek(1))) return this.#number();
+    if (isIdentifierStart(character)) return this.#identifier();
+    return this.#symbol(character);
+  }
+
+  #field(): Token {
+    const start = this.#cursor;
+    const end = this.#source.indexOf("}", start + 1);
+    if (end < 0) throw syntaxError("Unclosed frontmatter reference", start);
+    const key = this.#source.slice(start + 1, end).trim();
+    if (key === "")
+      throw syntaxError("Frontmatter reference may not be empty", start);
+    this.#cursor = end + 1;
+    return { kind: "field", text: key, position: start };
+  }
+
+  #string(quote: string): Token {
+    const start = this.#cursor;
+    const closingQuote = new Set([quote]);
+    this.#cursor += 1;
+    let value = "";
+    while (this.#cursor < this.#source.length) {
+      const next = this.#source[this.#cursor] as string;
+      if (closingQuote.has(next)) {
+        this.#cursor += 1;
+        return { kind: "string", text: value, position: start };
+      }
+      value += next === "\\" ? this.#escape(start) : next;
+      if (next !== "\\") this.#cursor += 1;
+    }
+    throw syntaxError("Unclosed string", start);
+  }
+
+  #escape(start: number): string {
+    const escaped = this.#source[this.#cursor + 1];
+    if (escaped === undefined) throw syntaxError("Unclosed string", start);
+    this.#cursor += 2;
+    return { n: "\n", r: "\r", t: "\t" }[escaped] ?? escaped;
+  }
+
+  #number(): Token {
+    const start = this.#cursor;
+    const startsWithDecimalPoint = this.#peek() === ".";
+    if (startsWithDecimalPoint) this.#cursor += 1;
+    this.#consumeDigits();
+    if (!startsWithDecimalPoint && this.#peek() === ".") {
+      this.#cursor += 1;
+      this.#consumeDigits();
+    }
+    this.#consumeExponent();
+    return {
+      kind: "number",
+      text: this.#source.slice(start, this.#cursor),
+      position: start,
+    };
+  }
+
+  #consumeExponent(): void {
+    const exponentStart = this.#cursor;
+    const marker = this.#peek();
+    if (marker !== "e" && marker !== "E") return;
+    this.#cursor += 1;
+    if (this.#peek() === "+" || this.#peek() === "-") this.#cursor += 1;
+    const digitsStart = this.#cursor;
+    this.#consumeDigits();
+    if (digitsStart === this.#cursor) this.#cursor = exponentStart;
+  }
+
+  #consumeDigits(): void {
+    while (isDigit(this.#peek())) this.#cursor += 1;
+  }
+
+  #identifier(): Token {
+    const start = this.#cursor;
+    while (isIdentifierPart(this.#peek())) this.#cursor += 1;
+    return {
+      kind: "identifier",
+      text: this.#source.slice(start, this.#cursor),
+      position: start,
+    };
+  }
+
+  #symbol(character: string): Token {
+    const position = this.#cursor;
+    const pair = this.#source.slice(position, position + 2);
+    if (TWO_CHARACTER_OPERATORS.has(pair)) {
+      this.#cursor += 2;
+      return { kind: "operator", text: pair, position };
+    }
+    this.#cursor += 1;
+    if (ONE_CHARACTER_OPERATORS.has(character)) {
+      return { kind: "operator", text: character, position };
+    }
+    if (PUNCTUATION.has(character)) {
+      return { kind: "punctuation", text: character, position };
+    }
+    throw syntaxError(`Unexpected ${JSON.stringify(character)}`, position);
+  }
+
+  #peek(offset = 0): string | undefined {
+    return this.#source[this.#cursor + offset];
+  }
+}
+
+function tokenize(source: string): Token[] {
+  return new Tokenizer(source).tokenize();
 }
 
 class Parser {
@@ -132,7 +224,10 @@ class Parser {
     const expression = this.#binary(0);
     const next = this.#peek();
     if (next.kind !== "eof") {
-      throw syntaxError(`Unexpected ${JSON.stringify(next.text)}`, next.position);
+      throw syntaxError(
+        `Unexpected ${JSON.stringify(next.text)}`,
+        next.position,
+      );
     }
     return expression;
   }
@@ -152,12 +247,16 @@ class Parser {
       "-": 5,
       "*": 6,
       "/": 6,
-      "%": 6
+      "%": 6,
     };
     while (true) {
       const token = this.#peek();
-      const tokenPrecedence = token.kind === "operator" ? precedence[token.text] : undefined;
-      if (tokenPrecedence === undefined || tokenPrecedence < minimumPrecedence) {
+      const tokenPrecedence =
+        token.kind === "operator" ? precedence[token.text] : undefined;
+      if (
+        tokenPrecedence === undefined ||
+        tokenPrecedence < minimumPrecedence
+      ) {
         return left;
       }
       this.#cursor += 1;
@@ -177,47 +276,50 @@ class Parser {
 
   #primary(): Expression {
     const token = this.#take();
-    if (token.kind === "number") {
+    if (token.kind === "number")
       return { type: "literal", value: Number(token.text) };
-    }
-    if (token.kind === "string") {
-      return { type: "literal", value: token.text };
-    }
-    if (token.kind === "field") {
-      this.dependencies.add(token.text);
-      return { type: "field", key: token.text };
-    }
-    if (token.kind === "identifier") {
-      if (token.text === "true" || token.text === "false" || token.text === "null") {
-        return {
-          type: "literal",
-          value: token.text === "null" ? null : token.text === "true"
-        };
-      }
-      if (this.#peek().text === "(") {
-        this.#cursor += 1;
-        const args: Expression[] = [];
-        if (this.#peek().text !== ")") {
-          while (true) {
-            args.push(this.#binary(0));
-            if (this.#peek().text !== ",") {
-              break;
-            }
-            this.#cursor += 1;
-          }
-        }
-        this.#expect(")");
-        return { type: "call", name: token.text.toLocaleLowerCase(), arguments: args };
-      }
-      this.dependencies.add(token.text);
-      return { type: "field", key: token.text };
-    }
+    if (token.kind === "string") return { type: "literal", value: token.text };
+    if (token.kind === "field") return this.#field(token.text);
+    if (token.kind === "identifier") return this.#identifier(token.text);
     if (token.text === "(") {
       const expression = this.#binary(0);
       this.#expect(")");
       return expression;
     }
     throw syntaxError("Expected a value", token.position);
+  }
+
+  #identifier(text: string): Expression {
+    if (text === "true" || text === "false" || text === "null") {
+      return {
+        type: "literal",
+        value: text === "null" ? null : text === "true",
+      };
+    }
+    if (this.#peek().text !== "(") return this.#field(text);
+    this.#cursor += 1;
+    const arguments_ = this.#arguments();
+    this.#expect(")");
+    return {
+      type: "call",
+      name: text.toLocaleLowerCase(),
+      arguments: arguments_,
+    };
+  }
+
+  #arguments(): Expression[] {
+    const arguments_: Expression[] = [];
+    while (this.#peek().text !== ")") {
+      arguments_.push(this.#binary(0));
+      if (this.#peek().text !== ",") break;
+      this.#cursor += 1;
+    }
+    return arguments_;
+  }
+
+  #field(key: string): Expression {
+    this.dependencies.add(key);
+    return { type: "field", key };
   }
 
   #expect(text: string): void {
@@ -246,133 +348,230 @@ function finiteNumber(value: CalculationValue, context: string): number {
   return number;
 }
 
-function flattenedNumbers(values: readonly CalculationValue[], context: string): number[] {
+function flattenedNumbers(
+  values: readonly CalculationValue[],
+  context: string,
+): number[] {
   return values.flatMap((value) =>
     Array.isArray(value)
       ? value.map((item) => finiteNumber(item as CalculationValue, context))
-      : [finiteNumber(value, context)]
+      : [finiteNumber(value, context)],
   );
 }
 
-function callFunction(name: string, values: readonly CalculationValue[]): CalculationValue {
-  switch (name) {
-    case "if":
-      if (values.length !== 3) throw new Error("if() requires condition, true value, false value");
-      return values[0] ? values[1] : values[2];
-    case "coalesce":
-      return values.find((value) => value !== undefined && value !== null && value !== "");
-    case "round": {
-      const value = finiteNumber(values[0], "round()");
-      const digits = values[1] === undefined ? 0 : finiteNumber(values[1], "round()");
-      if (!Number.isInteger(digits) || digits < 0 || digits > 12) {
-        throw new Error("round() digits must be an integer from 0 through 12");
-      }
-      const factor = 10 ** digits;
-      return Math.round(value * factor) / factor;
-    }
-    case "min":
-    case "max": {
-      const numbers = flattenedNumbers(values, `${name}()`);
-      if (numbers.length === 0) throw new Error(`${name}() requires at least one value`);
-      return name === "min" ? Math.min(...numbers) : Math.max(...numbers);
-    }
-    case "sum":
-      return flattenedNumbers(values, "sum()").reduce((total, value) => total + value, 0);
-    case "average": {
-      const numbers = flattenedNumbers(values, "average()");
-      if (numbers.length === 0) throw new Error("average() requires at least one value");
-      return numbers.reduce((total, value) => total + value, 0) / numbers.length;
-    }
-    case "abs":
-      return Math.abs(finiteNumber(values[0], "abs()"));
-    case "ceil":
-      return Math.ceil(finiteNumber(values[0], "ceil()"));
-    case "floor":
-      return Math.floor(finiteNumber(values[0], "floor()"));
-    case "length": {
-      const value = values[0];
-      if (typeof value === "string" || Array.isArray(value)) return value.length;
-      throw new Error("length() requires text or a list");
-    }
-    case "concat":
-      return values.map((value) => value ?? "").join("");
-    case "lower":
-      return String(values[0] ?? "").toLocaleLowerCase();
-    case "upper":
-      return String(values[0] ?? "").toLocaleUpperCase();
-    default:
-      throw new Error(`Unknown function: ${name}()`);
+type CalculationFunction = (
+  values: readonly CalculationValue[],
+) => CalculationValue;
+
+function roundFunction(values: readonly CalculationValue[]): number {
+  const value = finiteNumber(values[0], "round()");
+  const digits =
+    values[1] === undefined ? 0 : finiteNumber(values[1], "round()");
+  if (!Number.isInteger(digits) || digits < 0 || digits > 12) {
+    throw new Error("round() digits must be an integer from 0 through 12");
   }
+  const factor = 10 ** digits;
+  return Math.round(value * factor) / factor;
 }
 
-function evaluateExpression(expression: Expression, values: Readonly<Record<string, unknown>>): CalculationValue {
+function extremaFunction(
+  name: "min" | "max",
+  values: readonly CalculationValue[],
+): number {
+  const numbers = flattenedNumbers(values, `${name}()`);
+  if (numbers.length === 0)
+    throw new Error(`${name}() requires at least one value`);
+  return name === "min" ? Math.min(...numbers) : Math.max(...numbers);
+}
+
+function averageFunction(values: readonly CalculationValue[]): number {
+  const numbers = flattenedNumbers(values, "average()");
+  if (numbers.length === 0)
+    throw new Error("average() requires at least one value");
+  return numbers.reduce((total, value) => total + value, 0) / numbers.length;
+}
+
+function lengthFunction(values: readonly CalculationValue[]): number {
+  const value = values[0];
+  if (typeof value === "string" || Array.isArray(value)) return value.length;
+  throw new Error("length() requires text or a list");
+}
+
+const CALCULATION_FUNCTIONS: Readonly<Record<string, CalculationFunction>> = {
+  round: roundFunction,
+  min: (values) => extremaFunction("min", values),
+  max: (values) => extremaFunction("max", values),
+  sum: (values) =>
+    flattenedNumbers(values, "sum()").reduce(
+      (total, value) => total + value,
+      0,
+    ),
+  average: averageFunction,
+  abs: (values) => Math.abs(finiteNumber(values[0], "abs()")),
+  ceil: (values) => Math.ceil(finiteNumber(values[0], "ceil()")),
+  floor: (values) => Math.floor(finiteNumber(values[0], "floor()")),
+  length: lengthFunction,
+  concat: (values) => values.map((value) => value ?? "").join(""),
+  lower: (values) => String(values[0] ?? "").toLocaleLowerCase(),
+  upper: (values) => String(values[0] ?? "").toLocaleUpperCase(),
+};
+
+function callFunction(
+  name: string,
+  values: readonly CalculationValue[],
+): CalculationValue {
+  const calculationFunction = CALCULATION_FUNCTIONS[name];
+  if (calculationFunction === undefined)
+    throw new Error(`Unknown function: ${name}()`);
+  return calculationFunction(values);
+}
+
+type NumericOperator = (left: number, right: number) => number | boolean;
+
+function divide(left: number, right: number): number {
+  if (right === 0) throw new Error("Division by zero");
+  return left / right;
+}
+
+function modulo(left: number, right: number): number {
+  if (right === 0) throw new Error("Division by zero");
+  return left % right;
+}
+
+const NUMERIC_OPERATORS: Readonly<Record<string, NumericOperator>> = {
+  "-": (left, right) => left - right,
+  "*": (left, right) => left * right,
+  "/": divide,
+  "%": modulo,
+  ">": (left, right) => left > right,
+  ">=": (left, right) => left >= right,
+  "<": (left, right) => left < right,
+  "<=": (left, right) => left <= right,
+};
+
+const EQUALITY_OPERATORS: Readonly<
+  Record<string, (left: CalculationValue, right: CalculationValue) => boolean>
+> = {
+  "==": (left, right) => left === right,
+  "!=": (left, right) => left !== right,
+};
+
+function addition(
+  left: CalculationValue,
+  right: CalculationValue,
+): CalculationValue {
+  return typeof left === "string" || typeof right === "string"
+    ? String(left ?? "") + String(right ?? "")
+    : finiteNumber(left, "Operator +") + finiteNumber(right, "Operator +");
+}
+
+function applyBinary(
+  operator: string,
+  left: CalculationValue,
+  right: CalculationValue,
+): CalculationValue {
+  if (operator === "+") return addition(left, right);
+  const equality = EQUALITY_OPERATORS[operator];
+  if (equality !== undefined) return equality(left, right);
+  const numericOperator = NUMERIC_OPERATORS[operator];
+  if (numericOperator === undefined)
+    throw new Error(`Unsupported operator: ${operator}`);
+  return numericOperator(
+    finiteNumber(left, `Operator ${operator}`),
+    finiteNumber(right, `Operator ${operator}`),
+  );
+}
+
+function evaluateBinary(
+  expression: Extract<Expression, { type: "binary" }>,
+  values: Readonly<Record<string, unknown>>,
+): CalculationValue {
+  const left = evaluateExpression(expression.left, values);
+  if (expression.operator === "&&") {
+    return left ? evaluateExpression(expression.right, values) : left;
+  }
+  if (expression.operator === "||") {
+    return left ? left : evaluateExpression(expression.right, values);
+  }
+  return applyBinary(
+    expression.operator,
+    left,
+    evaluateExpression(expression.right, values),
+  );
+}
+
+function evaluateCall(
+  expression: Extract<Expression, { type: "call" }>,
+  values: Readonly<Record<string, unknown>>,
+): CalculationValue {
+  if (expression.name === "if") return evaluateIf(expression.arguments, values);
+  if (expression.name === "coalesce")
+    return evaluateCoalesce(expression.arguments, values);
+  return callFunction(
+    expression.name,
+    expression.arguments.map((argument) =>
+      evaluateExpression(argument, values),
+    ),
+  );
+}
+
+function evaluateIf(
+  arguments_: readonly Expression[],
+  values: Readonly<Record<string, unknown>>,
+): CalculationValue {
+  if (arguments_.length !== 3) {
+    throw new Error("if() requires condition, true value, false value");
+  }
+  return evaluateExpression(arguments_[0] as Expression, values)
+    ? evaluateExpression(arguments_[1] as Expression, values)
+    : evaluateExpression(arguments_[2] as Expression, values);
+}
+
+function evaluateCoalesce(
+  arguments_: readonly Expression[],
+  values: Readonly<Record<string, unknown>>,
+): CalculationValue {
+  for (const argument of arguments_) {
+    const value = evaluateExpression(argument, values);
+    if (value !== undefined && value !== null && value !== "") return value;
+  }
+  return undefined;
+}
+
+function evaluateUnary(
+  expression: Extract<Expression, { type: "unary" }>,
+  values: Readonly<Record<string, unknown>>,
+): CalculationValue {
+  const operand = evaluateExpression(expression.operand, values);
+  if (expression.operator === "!") return !operand;
+  const number = finiteNumber(operand, `Operator ${expression.operator}`);
+  return expression.operator === "-" ? -number : number;
+}
+
+function fieldValue(
+  expression: Extract<Expression, { type: "field" }>,
+  values: Readonly<Record<string, unknown>>,
+): CalculationValue {
+  return Object.hasOwn(values, expression.key)
+    ? (values[expression.key] as CalculationValue)
+    : undefined;
+}
+
+function evaluateExpression(
+  expression: Expression,
+  values: Readonly<Record<string, unknown>>,
+): CalculationValue {
   switch (expression.type) {
     case "literal":
       return expression.value;
     case "field":
-      return Object.hasOwn(values, expression.key)
-        ? values[expression.key] as CalculationValue
-        : undefined;
-    case "unary": {
-      const operand = evaluateExpression(expression.operand, values);
-      if (expression.operator === "!") return !operand;
-      const number = finiteNumber(operand, `Operator ${expression.operator}`);
-      return expression.operator === "-" ? -number : number;
-    }
-    case "binary": {
-      if (expression.operator === "&&") {
-        const left = evaluateExpression(expression.left, values);
-        return left ? evaluateExpression(expression.right, values) : left;
-      }
-      if (expression.operator === "||") {
-        const left = evaluateExpression(expression.left, values);
-        return left ? left : evaluateExpression(expression.right, values);
-      }
-      const left = evaluateExpression(expression.left, values);
-      const right = evaluateExpression(expression.right, values);
-      switch (expression.operator) {
-        case "+":
-          return typeof left === "string" || typeof right === "string"
-            ? String(left ?? "") + String(right ?? "")
-            : finiteNumber(left, "Operator +") + finiteNumber(right, "Operator +");
-        case "-": return finiteNumber(left, "Operator -") - finiteNumber(right, "Operator -");
-        case "*": return finiteNumber(left, "Operator *") * finiteNumber(right, "Operator *");
-        case "/": {
-          const divisor = finiteNumber(right, "Operator /");
-          if (divisor === 0) throw new Error("Division by zero");
-          return finiteNumber(left, "Operator /") / divisor;
-        }
-        case "%": return finiteNumber(left, "Operator %") % finiteNumber(right, "Operator %");
-        case "==": return left === right;
-        case "!=": return left !== right;
-        case ">": return finiteNumber(left, "Operator >") > finiteNumber(right, "Operator >");
-        case ">=": return finiteNumber(left, "Operator >=") >= finiteNumber(right, "Operator >=");
-        case "<": return finiteNumber(left, "Operator <") < finiteNumber(right, "Operator <");
-        case "<=": return finiteNumber(left, "Operator <=") <= finiteNumber(right, "Operator <=");
-      }
-      throw new Error(`Unsupported operator: ${expression.operator}`);
-    }
-    case "call": {
-      if (expression.name === "if") {
-        if (expression.arguments.length !== 3) {
-          throw new Error("if() requires condition, true value, false value");
-        }
-        return evaluateExpression(expression.arguments[0] as Expression, values)
-          ? evaluateExpression(expression.arguments[1] as Expression, values)
-          : evaluateExpression(expression.arguments[2] as Expression, values);
-      }
-      if (expression.name === "coalesce") {
-        for (const argument of expression.arguments) {
-          const value = evaluateExpression(argument, values);
-          if (value !== undefined && value !== null && value !== "") return value;
-        }
-        return undefined;
-      }
-      return callFunction(
-        expression.name,
-        expression.arguments.map((argument) => evaluateExpression(argument, values))
-      );
-    }
+      return fieldValue(expression, values);
+    case "unary":
+      return evaluateUnary(expression, values);
+    case "binary":
+      return evaluateBinary(expression, values);
+    case "call":
+      return evaluateCall(expression, values);
   }
 }
 
@@ -385,13 +584,13 @@ export function compileCalculation(formula: string): CompiledCalculation {
   const dependencies = [...parser.dependencies];
   return {
     dependencies,
-    evaluate: (values) => evaluateExpression(expression, values)
+    evaluate: (values) => evaluateExpression(expression, values),
   };
 }
 
 export function evaluateCalculation(
   formula: string,
-  values: Readonly<Record<string, unknown>>
+  values: Readonly<Record<string, unknown>>,
 ): CalculationResult {
   let compiled: CompiledCalculation;
   try {
@@ -400,30 +599,44 @@ export function evaluateCalculation(
     return { ok: false, error: String(error), dependencies: [] };
   }
   try {
-    return { ok: true, value: compiled.evaluate(values), dependencies: compiled.dependencies };
+    return {
+      ok: true,
+      value: compiled.evaluate(values),
+      dependencies: compiled.dependencies,
+    };
   } catch (error) {
-    return { ok: false, error: String(error), dependencies: compiled.dependencies };
+    return {
+      ok: false,
+      error: String(error),
+      dependencies: compiled.dependencies,
+    };
   }
 }
 
 /** Returns the closed path of the first calculated-field dependency cycle, if any. */
-export function findCalculationCycle(
-  calculations: readonly { key: string; formula: string }[]
-): readonly string[] | null {
+function calculationDependencies(
+  calculations: readonly { key: string; formula: string }[],
+): Map<string, readonly string[]> {
   const keys = new Set(calculations.map((calculation) => calculation.key));
   const dependencies = new Map<string, readonly string[]>();
   for (const calculation of calculations) {
     try {
+      const referenced = compileCalculation(calculation.formula).dependencies;
       dependencies.set(
         calculation.key,
-        compileCalculation(calculation.formula).dependencies.filter((key) => keys.has(key))
+        referenced.filter((key) => keys.has(key)),
       );
     } catch {
-      // Invalid persisted formulas render as errors; they cannot participate in a live cycle.
       dependencies.set(calculation.key, []);
     }
   }
+  return dependencies;
+}
 
+export function findCalculationCycle(
+  calculations: readonly { key: string; formula: string }[],
+): readonly string[] | null {
+  const dependencies = calculationDependencies(calculations);
   const complete = new Set<string>();
   const active = new Set<string>();
   const path: string[] = [];

@@ -435,7 +435,9 @@ async function verifyRecovery(example: Record<string, string>): Promise<void> {
   );
 }
 
-async function verifyCalculation(example: Record<string, string>): Promise<void> {
+async function verifyCalculation(
+  example: Record<string, string>,
+): Promise<void> {
   const storageMode = example.storage_mode;
   if (storageMode !== "virtual" && storageMode !== "saved") {
     fail(`Unsupported calculation storage mode: ${storageMode}`);

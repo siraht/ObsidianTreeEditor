@@ -4,7 +4,7 @@ import type {
   PropertyOption,
   PropertySchema,
   SchemaIssue,
-  SchemaNormalizationResult
+  SchemaNormalizationResult,
 } from "./contracts.ts";
 
 const PROPERTY_KINDS = new Set<PropertyKind>([
@@ -13,11 +13,22 @@ const PROPERTY_KINDS = new Set<PropertyKind>([
   "boolean",
   "date",
   "enum",
-  "multi-enum"
+  "multi-enum",
 ]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function normalizedOption(candidate: unknown): PropertyOption | null {
+  if (!isRecord(candidate) || typeof candidate.value !== "string") return null;
+  const value = candidate.value.trim();
+  if (value === "") return null;
+  const label =
+    typeof candidate.label === "string" && candidate.label.trim() !== ""
+      ? candidate.label.trim()
+      : value;
+  return { value, label };
 }
 
 function normalizeOptions(raw: unknown): PropertyOption[] {
@@ -28,19 +39,10 @@ function normalizeOptions(raw: unknown): PropertyOption[] {
   const options: PropertyOption[] = [];
   const seen = new Set<string>();
   for (const candidate of raw) {
-    if (!isRecord(candidate) || typeof candidate.value !== "string") {
-      continue;
-    }
-    const value = candidate.value.trim();
-    if (value === "" || seen.has(value)) {
-      continue;
-    }
-    seen.add(value);
-    const label =
-      typeof candidate.label === "string" && candidate.label.trim() !== ""
-        ? candidate.label.trim()
-        : value;
-    options.push({ value, label });
+    const option = normalizedOption(candidate);
+    if (option === null || seen.has(option.value)) continue;
+    seen.add(option.value);
+    options.push(option);
   }
   return options;
 }
@@ -49,11 +51,111 @@ function issue(index: number, message: string, key?: string): SchemaIssue {
   return key === undefined ? { index, message } : { index, key, message };
 }
 
-export function normalizePropertySchemas(raw: unknown): SchemaNormalizationResult {
+type NormalizedSchema = { schema: PropertySchema } | { issue: SchemaIssue };
+
+function isCalculationMode(
+  value: unknown,
+): value is "virtual" | "materialized" {
+  return value === "virtual" || value === "materialized";
+}
+
+function supportsCalculation(kind: PropertyKind): boolean {
+  return kind !== "enum" && kind !== "multi-enum";
+}
+
+function normalizeCalculation(
+  raw: unknown,
+  schema: PropertySchema,
+  index: number,
+): SchemaIssue | null {
+  if (raw === undefined) return null;
+  if (!isRecord(raw))
+    return issue(index, "Calculation must be an object", schema.key);
+  const formula = typeof raw.formula === "string" ? raw.formula.trim() : "";
+  const mode = raw.mode;
+  if (formula === "" || !isCalculationMode(mode)) {
+    return issue(
+      index,
+      "Calculation requires a formula and valid storage mode",
+      schema.key,
+    );
+  }
+  if (!supportsCalculation(schema.kind)) {
+    return issue(
+      index,
+      "Calculated fields support text, number, boolean, or date results",
+      schema.key,
+    );
+  }
+  schema.calculation = { formula, mode };
+  return null;
+}
+
+function schemaIdentity(
+  candidate: Record<string, unknown>,
+  index: number,
+  seenKeys: ReadonlySet<string>,
+): { key: string; kind: PropertyKind } | SchemaIssue {
+  const key = typeof candidate.key === "string" ? candidate.key.trim() : "";
+  if (key === "") return issue(index, "Schema key must be a non-empty string");
+  if (seenKeys.has(key)) return issue(index, "Duplicate schema key", key);
+  const kind = candidate.kind;
+  if (typeof kind !== "string" || !PROPERTY_KINDS.has(kind as PropertyKind)) {
+    return issue(index, "Unsupported property kind", key);
+  }
+  return { key, kind: kind as PropertyKind };
+}
+
+function normalizedLabel(raw: unknown, fallback: string): string {
+  return typeof raw === "string" && raw.trim() !== "" ? raw.trim() : fallback;
+}
+
+function usesOptions(kind: PropertyKind): boolean {
+  return kind === "enum" || kind === "multi-enum";
+}
+
+function normalizeSchema(
+  candidate: unknown,
+  index: number,
+  seenKeys: ReadonlySet<string>,
+): NormalizedSchema {
+  if (!isRecord(candidate))
+    return { issue: issue(index, "Schema must be an object") };
+  const identity = schemaIdentity(candidate, index, seenKeys);
+  if ("message" in identity) return { issue: identity };
+  const { key, kind } = identity;
+  const options = normalizeOptions(candidate.options);
+  if (usesOptions(kind) && options.length === 0) {
+    return {
+      issue: issue(
+        index,
+        "Enum schemas require at least one valid option",
+        key,
+      ),
+    };
+  }
+  const schema: PropertySchema = {
+    key,
+    label: normalizedLabel(candidate.label, key),
+    kind,
+    allowUnset: candidate.allowUnset !== false,
+  };
+  if (usesOptions(kind)) schema.options = options;
+  const calculationIssue = normalizeCalculation(
+    candidate.calculation,
+    schema,
+    index,
+  );
+  return calculationIssue === null ? { schema } : { issue: calculationIssue };
+}
+
+export function normalizePropertySchemas(
+  raw: unknown,
+): SchemaNormalizationResult {
   if (!Array.isArray(raw)) {
     return {
       schemas: [],
-      issues: [issue(-1, "Property schemas must be an array")]
+      issues: [issue(-1, "Property schemas must be an array")],
     };
   }
 
@@ -62,68 +164,10 @@ export function normalizePropertySchemas(raw: unknown): SchemaNormalizationResul
   const seenKeys = new Set<string>();
 
   raw.forEach((candidate, index) => {
-    if (!isRecord(candidate)) {
-      issues.push(issue(index, "Schema must be an object"));
-      return;
-    }
-
-    const key = typeof candidate.key === "string" ? candidate.key.trim() : "";
-    if (key === "") {
-      issues.push(issue(index, "Schema key must be a non-empty string"));
-      return;
-    }
-    if (seenKeys.has(key)) {
-      issues.push(issue(index, "Duplicate schema key", key));
-      return;
-    }
-
-    const kind = candidate.kind;
-    if (typeof kind !== "string" || !PROPERTY_KINDS.has(kind as PropertyKind)) {
-      issues.push(issue(index, "Unsupported property kind", key));
-      return;
-    }
-
-    const normalizedKind = kind as PropertyKind;
-    const label =
-      typeof candidate.label === "string" && candidate.label.trim() !== ""
-        ? candidate.label.trim()
-        : key;
-    const options = normalizeOptions(candidate.options);
-    if ((normalizedKind === "enum" || normalizedKind === "multi-enum") && options.length === 0) {
-      issues.push(issue(index, "Enum schemas require at least one valid option", key));
-      return;
-    }
-
-    const schema: PropertySchema = {
-      key,
-      label,
-      kind: normalizedKind,
-      allowUnset: candidate.allowUnset !== false
-    };
-    if (normalizedKind === "enum" || normalizedKind === "multi-enum") {
-      schema.options = options;
-    }
-    if (candidate.calculation !== undefined) {
-      if (!isRecord(candidate.calculation)) {
-        issues.push(issue(index, "Calculation must be an object", key));
-        return;
-      }
-      const formula = typeof candidate.calculation.formula === "string"
-        ? candidate.calculation.formula.trim()
-        : "";
-      const mode = candidate.calculation.mode;
-      if (formula === "" || (mode !== "virtual" && mode !== "materialized")) {
-        issues.push(issue(index, "Calculation requires a formula and valid storage mode", key));
-        return;
-      }
-      if (normalizedKind === "enum" || normalizedKind === "multi-enum") {
-        issues.push(issue(index, "Calculated fields support text, number, boolean, or date results", key));
-        return;
-      }
-      schema.calculation = { formula, mode };
-    }
-    seenKeys.add(key);
-    schemas.push(schema);
+    const normalized = normalizeSchema(candidate, index, seenKeys);
+    if ("issue" in normalized) return issues.push(normalized.issue);
+    seenKeys.add(normalized.schema.key);
+    schemas.push(normalized.schema);
   });
 
   return { schemas, issues };
@@ -141,72 +185,83 @@ function knownValues(schema: PropertySchema): Set<string> {
   return new Set((schema.options ?? []).map((option) => option.value));
 }
 
-export function parsePropertyValue(schema: PropertySchema, raw: unknown): ParsedPropertyValue {
+export function parsePropertyValue(
+  schema: PropertySchema,
+  raw: unknown,
+): ParsedPropertyValue {
   if (isUnset(raw)) {
     return schema.allowUnset === false
       ? invalid(raw, `${schema.label} may not be unset`)
       : { status: "unset" };
   }
 
-  switch (schema.kind) {
-    case "text":
-      return typeof raw === "string"
-        ? { status: "valid", value: raw, knownOption: true }
-        : invalid(raw, `${schema.label} must be text`);
-    case "number": {
-      const value =
-        typeof raw === "number"
-          ? raw
-          : typeof raw === "string" && raw.trim() !== ""
-            ? Number(raw)
-            : Number.NaN;
-      return Number.isFinite(value)
-        ? { status: "valid", value, knownOption: true }
-        : invalid(raw, `${schema.label} must be a finite number`);
-    }
-    case "boolean":
-      if (typeof raw === "boolean") {
-        return { status: "valid", value: raw, knownOption: true };
-      }
-      if (raw === "true" || raw === "false") {
-        return { status: "valid", value: raw === "true", knownOption: true };
-      }
-      return invalid(raw, `${schema.label} must be true or false`);
-    case "date": {
-      if (typeof raw !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
-        return invalid(raw, `${schema.label} must use YYYY-MM-DD`);
-      }
-      const [yearText, monthText, dayText] = raw.split("-");
-      const year = Number(yearText);
-      const month = Number(monthText);
-      const day = Number(dayText);
-      const date = new Date(Date.UTC(year, month - 1, day));
-      return date.getUTCFullYear() === year &&
-        date.getUTCMonth() === month - 1 &&
-        date.getUTCDate() === day
-        ? { status: "valid", value: raw, knownOption: true }
-        : invalid(raw, `${schema.label} is not a calendar date`);
-    }
-    case "enum": {
-      if (typeof raw !== "string") {
-        return invalid(raw, `${schema.label} must be a single option`);
-      }
-      return { status: "valid", value: raw, knownOption: knownValues(schema).has(raw) };
-    }
-    case "multi-enum": {
-      if (!Array.isArray(raw) || !raw.every((value) => typeof value === "string")) {
-        return invalid(raw, `${schema.label} must be a list of options`);
-      }
-      const values = [...new Set(raw)];
-      const known = knownValues(schema);
-      return {
-        status: "valid",
-        value: values,
-        knownOption: values.every((value) => known.has(value))
-      };
-    }
-  }
+  return PROPERTY_PARSERS[schema.kind](schema, raw);
 }
+
+type PropertyParser = (
+  schema: PropertySchema,
+  raw: unknown,
+) => ParsedPropertyValue;
+const valid = (
+  value: string | number | boolean | readonly string[],
+  knownOption = true,
+) => ({ status: "valid", value, knownOption }) as const;
+
+function parseDate(schema: PropertySchema, raw: unknown): ParsedPropertyValue {
+  if (typeof raw !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    return invalid(raw, `${schema.label} must use YYYY-MM-DD`);
+  }
+  const [year, month, day] = raw.split("-").map(Number) as [
+    number,
+    number,
+    number,
+  ];
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+    ? valid(raw)
+    : invalid(raw, `${schema.label} is not a calendar date`);
+}
+
+const PROPERTY_PARSERS: Readonly<Record<PropertyKind, PropertyParser>> = {
+  text: (schema, raw) =>
+    typeof raw === "string"
+      ? valid(raw)
+      : invalid(raw, `${schema.label} must be text`),
+  number: (schema, raw) => {
+    const value = typeof raw === "number" ? raw : Number(raw);
+    return (typeof raw === "number" ||
+      (typeof raw === "string" && raw.trim() !== "")) &&
+      Number.isFinite(value)
+      ? valid(value)
+      : invalid(raw, `${schema.label} must be a finite number`);
+  },
+  boolean: (schema, raw) => {
+    if (typeof raw === "boolean") return valid(raw);
+    if (raw === "true" || raw === "false") return valid(raw === "true");
+    return invalid(raw, `${schema.label} must be true or false`);
+  },
+  date: parseDate,
+  enum: (schema, raw) =>
+    typeof raw === "string"
+      ? valid(raw, knownValues(schema).has(raw))
+      : invalid(raw, `${schema.label} must be a single option`),
+  "multi-enum": (schema, raw) => {
+    if (
+      !Array.isArray(raw) ||
+      !raw.every((value) => typeof value === "string")
+    ) {
+      return invalid(raw, `${schema.label} must be a list of options`);
+    }
+    const values = [...new Set(raw)] as string[];
+    const known = knownValues(schema);
+    return valid(
+      values,
+      values.every((value) => known.has(value)),
+    );
+  },
+};
 
 export function formatPropertyValue(value: ParsedPropertyValue): string {
   if (value.status === "unset") {
@@ -233,8 +288,11 @@ export function parsePropertyOptions(text: string): PropertyOption[] {
       continue;
     }
     const separator = trimmed.indexOf("|");
-    const value = (separator < 0 ? trimmed : trimmed.slice(0, separator)).trim();
-    const label = (separator < 0 ? value : trimmed.slice(separator + 1)).trim() || value;
+    const value = (
+      separator < 0 ? trimmed : trimmed.slice(0, separator)
+    ).trim();
+    const label =
+      (separator < 0 ? value : trimmed.slice(separator + 1)).trim() || value;
     if (value === "" || seen.has(value)) {
       continue;
     }
