@@ -53,7 +53,9 @@ function markdownDestination(raw: string): string | null {
 
 function inlineCodeRanges(line: string): Array<{ from: number; to: number }> {
   const ranges: Array<{ from: number; to: number }> = [];
-  for (const match of line.matchAll(/(`+)(.*?)\1/g)) {
+  const matcher = /(`+)(.*?)\1/g;
+  let match: RegExpExecArray | null;
+  while ((match = matcher.exec(line)) !== null) {
     ranges.push({ from: match.index, to: match.index + match[0].length });
   }
   return ranges;
@@ -64,19 +66,18 @@ function insideRange(position: number, ranges: readonly { from: number; to: numb
 }
 
 export function parseListRow(line: string, lineFrom = 0): ListRowLinks | null {
-  const marker = line.match(LIST_MARKER);
+  const marker = LIST_MARKER.exec(line);
   if (marker === null) {
     return null;
   }
 
   const codeRanges = inlineCodeRanges(line);
   const links: LinkSpan[] = [];
-  for (const match of line.matchAll(WIKILINK)) {
-    if (
-      match.index < marker[0].length ||
-      match[1] === "!" ||
-      insideRange(match.index, codeRanges)
-    ) {
+  let match: RegExpExecArray | null;
+
+  WIKILINK.lastIndex = marker[0].length;
+  while ((match = WIKILINK.exec(line)) !== null) {
+    if (match[1] === "!" || insideRange(match.index, codeRanges)) {
       continue;
     }
     const linkText = (match[2] ?? "").split("|", 1)[0]?.trim() ?? "";
@@ -91,12 +92,9 @@ export function parseListRow(line: string, lineFrom = 0): ListRowLinks | null {
     }
   }
 
-  for (const match of line.matchAll(MARKDOWN_LINK)) {
-    if (
-      match.index < marker[0].length ||
-      match[1] === "!" ||
-      insideRange(match.index, codeRanges)
-    ) {
+  MARKDOWN_LINK.lastIndex = marker[0].length;
+  while ((match = MARKDOWN_LINK.exec(line)) !== null) {
+    if (match[1] === "!" || insideRange(match.index, codeRanges)) {
       continue;
     }
     const linkPath = markdownDestination(match[2] ?? "");
