@@ -56,24 +56,6 @@ preferred to attaching a rail to an ambiguous row.
 - **Host evidence:** a disposable official Obsidian vault executed by the QA procedure
 - **Rollback:** disable the candidate plugin and reload the prior public `main` bundle
 
-| Requirement  | Automated evidence                                                     | Host evidence still required                     |
-| ------------ | ---------------------------------------------------------------------- | ------------------------------------------------ |
-| `OTE-LP-001` | eligibility acceptance examples; row parser and editor component tests | Live Preview placement                           |
-| `OTE-LP-002` | control-value and editor component tests                               | visual and screen-reader states                  |
-| `OTE-LP-003` | typed-edit/recovery acceptance examples; mutation-controller tests     | real vault write and repeated-reference refresh  |
-| `OTE-LP-004` | failed-write/retry acceptance examples; editor component tests         | malformed frontmatter recovery                   |
-| `OTE-LP-005` | note-fields and editor component tests                                 | active-note chooser interaction                  |
-| `OTE-LP-006` | layout acceptance examples; note-layout and editor component tests     | geometry, scroll, keyboard, and touch            |
-| `OTE-LP-007` | note-fields, note-layout, and editor component tests                   | restart plus source/target lifecycle             |
-| `OTE-LP-008` | conservative parser and editor component tests                         | native typing, undo, folding, drag, Vim, and IME |
-| `OTE-LP-009` | semantic editor component assertions                                   | screen reader, keyboard-only, and touch          |
-| `OTE-LP-010` | none in headless unit tests                                            | controlled 1,000-line host performance fixture   |
-| `OTE-LP-011` | normalization and invalid-value tests                                  | corrupted persisted `data.json` in host          |
-| `OTE-LP-012` | dependency/build inspection                                            | official Obsidian compatibility run              |
-
-Rows that name host evidence are deliberately not treated as passed by jsdom or an in-memory
-store. Their authoritative procedure is `QA-OTE-LP-001`.
-
 ## Related specifications
 
 - None.

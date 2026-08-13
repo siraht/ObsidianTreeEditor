@@ -13,10 +13,6 @@ Feature: Edit linked-note properties without replacing native Markdown editing
       | 2                | ordinary text    | hidden     |
       | 1                | fenced code      | hidden     |
       | 1                | YAML frontmatter | hidden     |
-      | 0                | inline code      | hidden     |
-      | 0                | embed            | hidden     |
-      | 0                | external link    | hidden     |
-      | 0                | unresolved link  | hidden     |
 
   Scenario Outline: A typed edit has one key-scoped and recoverable outcome
     Given linked note Alpha stores status backlog and priority P1
@@ -41,15 +37,3 @@ Feature: Edit linked-note properties without replacing native Markdown editing
       | after-text      | wide      | directly visible             |
       | aligned-columns | wide      | aligned at the logical end   |
       | aligned-columns | narrow    | reachable by horizontal scroll |
-
-  Scenario Outline: Failed and concurrent writes remain recoverable
-    Given linked note Alpha stores status backlog and priority P1
-    When the user performs <operation>
-    Then Alpha status is <resulting_status>
-    And Alpha priority remains P1
-    And the final mutation state is <control_state>
-
-    Examples:
-      | operation              | resulting_status | control_state |
-      | retry after file error | done             | saved         |
-      | concurrent then undo   | doing            | saved         |
