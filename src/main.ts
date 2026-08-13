@@ -114,9 +114,7 @@ function normalizedDefaultFields(raw: unknown): string[] {
 class FieldChooserModal extends Modal {
   readonly #sourcePath: string;
   readonly #choices: readonly FieldChoice[];
-  readonly #initial: readonly string[];
   readonly #defaults: readonly string[];
-  readonly #initialLayout: LinkedFieldsLayout;
   readonly #save: (keys: string[], layout: LinkedFieldsLayout) => Promise<void>;
   readonly #configure: (
     schema: PropertySchema,
@@ -126,6 +124,7 @@ class FieldChooserModal extends Modal {
     selected: readonly string[],
     layout: LinkedFieldsLayout,
   ) => Promise<void>;
+  #saveQueue: Promise<void> = Promise.resolve();
   #selected: string[];
   #layout: LinkedFieldsLayout;
 
@@ -136,14 +135,14 @@ class FieldChooserModal extends Modal {
     super(plugin.app);
     this.#sourcePath = options.sourcePath;
     this.#choices = options.choices;
-    this.#initial = [...options.selected];
     this.#selected = [...options.selected];
     this.#defaults = [...options.defaults];
-    this.#initialLayout = options.layout;
     this.#layout = options.layout;
-    this.#save = options.save;
-    this.#configure = options.configure;
-    this.#createCalculation = options.createCalculation;
+    this.#save = (keys, layout) => options.save(keys, layout);
+    this.#configure = (schema, selected) =>
+      options.configure(schema, selected);
+    this.#createCalculation = (selected, layout) =>
+      options.createCalculation(selected, layout);
   }
 
   onOpen(): void {
@@ -212,7 +211,7 @@ class FieldChooserModal extends Modal {
     const calculate = actions.createEl("button", { text: "New calculation" });
     calculate.addEventListener("click", () => {
       calculate.disabled = true;
-      void this.#save(this.#selected, this.#layout)
+      void this.#saveQueue
         .then(() => {
           this.close();
           return this.#createCalculation(this.#selected, this.#layout);
@@ -225,24 +224,7 @@ class FieldChooserModal extends Modal {
     reset.addEventListener("click", () => {
       this.#selected = [...this.#defaults];
       render();
-    });
-    const cancel = actions.createEl("button", { text: "Cancel" });
-    cancel.addEventListener("click", () => {
-      this.#selected = [...this.#initial];
-      this.#layout = this.#initialLayout;
-      this.close();
-    });
-    const apply = actions.createEl("button", {
-      cls: "mod-cta",
-      text: "Apply to this note",
-    });
-    apply.addEventListener("click", () => {
-      apply.disabled = true;
-      void this.#save(this.#selected, this.#layout)
-        .then(() => this.close())
-        .catch(() => {
-          apply.disabled = false;
-        });
+      this.#persist();
     });
   }
 
@@ -261,9 +243,11 @@ class FieldChooserModal extends Modal {
     });
     radio.checked = this.#layout === value;
     radio.addEventListener("change", () => {
-      if (radio.checked) this.#layout = value;
+      if (!radio.checked) return;
+      this.#layout = value;
+      this.#persist();
     });
-    const copy = choice.createEl("span");
+    const copy = choice.createSpan();
     copy.createEl("strong", { text: title });
     copy.createEl("small", { text: description });
   }
@@ -316,6 +300,7 @@ class FieldChooserModal extends Modal {
         ? [...this.#selected, schema.key]
         : this.#selected.filter((key) => key !== schema.key);
       this.#renderChoices(search, summary, list);
+      this.#persist();
     });
   }
 
@@ -329,11 +314,11 @@ class FieldChooserModal extends Modal {
       cls: "tree-editor-field-chooser__copy",
       attr: { for: id },
     });
-    copy.createEl("span", {
+    copy.createSpan({
       cls: "tree-editor-field-chooser__label",
       text: schema.label,
     });
-    copy.createEl("span", {
+    copy.createSpan({
       cls: "tree-editor-field-chooser__meta",
       text: this.#choiceMeta(schema, presentCount),
     });
@@ -366,7 +351,7 @@ class FieldChooserModal extends Modal {
     });
     configure.addEventListener("click", () => {
       configure.disabled = true;
-      void this.#save(this.#selected, this.#layout)
+      void this.#saveQueue
         .then(() => {
           this.close();
           return this.#configure(schema, this.#selected);
@@ -383,27 +368,28 @@ class FieldChooserModal extends Modal {
     render: () => void,
   ): void {
     const index = this.#selected.indexOf(schema.key);
-    const order = row.createEl("span", {
+    const order = row.createSpan({
       cls: "tree-editor-field-chooser__order",
     });
     if (index < 0) return;
-    order.append(this.#moveButton("↑", schema, index, -1, render));
-    order.createEl("span", {
+    this.#moveButton(order, "↑", schema, index, -1, render);
+    order.createSpan({
       cls: "tree-editor-field-chooser__position",
       text: String(index + 1),
     });
-    order.append(this.#moveButton("↓", schema, index, 1, render));
+    this.#moveButton(order, "↓", schema, index, 1, render);
   }
 
   #moveButton(
+    container: HTMLElement,
     text: string,
     schema: PropertySchema,
     index: number,
     direction: -1 | 1,
     render: () => void,
-  ): HTMLButtonElement {
+  ): void {
     const target = index + direction;
-    const button = document.createElement("button");
+    const button = container.createEl("button");
     button.textContent = text;
     button.setAttribute(
       "aria-label",
@@ -417,8 +403,18 @@ class FieldChooserModal extends Modal {
       this.#selected[target] = schema.key;
       this.#selected[index] = displaced;
       render();
+      this.#persist();
     });
-    return button;
+  }
+
+  #persist(): void {
+    const selected = [...this.#selected];
+    const layout = this.#layout;
+    this.#saveQueue = this.#saveQueue
+      .then(() => this.#save(selected, layout))
+      .catch((error: unknown) => {
+        new Notice(`Could not save linked fields: ${String(error)}`);
+      });
   }
 
   onClose(): void {

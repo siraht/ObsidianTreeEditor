@@ -42,7 +42,9 @@ export class ObsidianPropertyStore
     if (!(file instanceof TFile)) {
       return {};
     }
-    const frontmatter = this.#app.metadataCache.getFileCache(file)?.frontmatter;
+    const frontmatter = this.#app.metadataCache.getFileCache(file)?.frontmatter as
+      | Record<string, unknown>
+      | undefined;
     if (frontmatter === undefined) {
       return {};
     }
@@ -56,10 +58,11 @@ export class ObsidianPropertyStore
       throw new Error(`Linked note no longer exists: ${targetPath}`);
     }
     await this.#app.fileManager.processFrontMatter(file, (frontmatter) => {
+      const properties = frontmatter as Record<string, unknown>;
       if (value === undefined) {
-        delete frontmatter[propertyKey];
+        delete properties[propertyKey];
       } else {
-        frontmatter[propertyKey] = value;
+        properties[propertyKey] = value;
       }
     });
   }

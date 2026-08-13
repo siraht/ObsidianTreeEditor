@@ -2,12 +2,16 @@
 
 ## 0.5.0 — 2026-08-13
 
+- Make field visibility, ordering, defaults, and alignment save immediately without Apply or
+  Cancel buttons.
 - Add safe, typed calculations over linked-note frontmatter with arithmetic, comparisons,
   boolean logic, aggregation, fallback, rounding, and text functions.
 - Add virtual calculated fields that recompute live without writing any output to the note.
 - Add saved calculated fields that automatically synchronize their output key in frontmatter.
 - Add an accessible in-note calculation editor, dependency-cycle protection, visible formula
   errors, and write suppression for invalid results.
+- Add community-plugin documentation, licensing, official Obsidian linting, and guarded release
+  packaging.
 
 ## 0.4.0 — 2026-08-13
 
