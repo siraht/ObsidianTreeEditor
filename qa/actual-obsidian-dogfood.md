@@ -24,6 +24,11 @@ were reversed, the isolated vault reported:
 }
 ```
 
+The existing Third Space Ops HTTP, platform-service, and server-security suites were also run
+against the source/preview/publish boundary: all 47 tests passed, including dedicated machine
+credentials, tenant/location isolation, preview-before-publish, revision safety, and applying
+current-schema rows without rewriting an active operational run.
+
 ## Confirmed application behavior
 
 - Opened Task Canvas from both its ribbon icon and the command palette command.
