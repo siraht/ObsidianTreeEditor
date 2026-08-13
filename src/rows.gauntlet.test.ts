@@ -33,4 +33,45 @@ describe("Gauntlet row parser regressions", () => {
     expect(row?.markerTo).toBe(34);
     expect(row?.links[0]).toMatchObject({ linkPath: "Task", from: 34 });
   });
+
+  it("keeps list and task markers anchored and consumes all marker whitespace", () => {
+    expect(parseListRow("prefix - [[Task]]")).toBeNull();
+    expect(parseListRow("-  [[Task]]")?.markerTo).toBe(3);
+    expect(parseListRow("- [ ]   [[Task]]")?.markerTo).toBe(8);
+    expect(parseListRow("- prefix [ ] [[Task]]")?.markerTo).toBe(2);
+  });
+
+  it("accepts local Markdown destinations while rejecting empty, rooted, and external ones", () => {
+    const row = parseListRow(
+      "- [empty]( ) [heading](#Part) [root](/Task.md) [web](http://example.com) " +
+        "[punctuation](a!:Task.md) [nested](folder/http:Task.md)",
+    );
+    expect(row?.links.map((link) => link.linkPath)).toEqual([
+      "a!:Task.md",
+      "folder/http:Task.md",
+    ]);
+  });
+
+  it("normalizes angle-bracket, titled, spaced, and subpath destinations", () => {
+    const row = parseListRow(
+      '- [angle](<Folder/One.md> "title") [spaced](   Folder/Two.md "title") ' +
+        "[[ Alpha #Section ]] [[#Only-a-heading]]",
+    );
+    expect(row?.links.map((link) => link.linkPath)).toEqual([
+      "Folder/One.md",
+      "Folder/Two.md",
+      "Alpha",
+    ]);
+  });
+
+  it("preserves source order and the exact boundaries around inline code", () => {
+    const row = parseListRow(
+      "- `[[Hidden]]`[First](First.md)[[Second]] `tail`[[Third]]",
+    );
+    expect(row?.links.map((link) => link.linkPath)).toEqual([
+      "First.md",
+      "Second",
+      "Third",
+    ]);
+  });
 });

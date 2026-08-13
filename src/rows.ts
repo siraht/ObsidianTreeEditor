@@ -28,8 +28,7 @@ function stripSubpath(linkText: string): string {
   const hash = linkText.indexOf("#");
   const block = linkText.indexOf("^");
   const boundaries = [hash, block].filter((position) => position >= 0);
-  const end =
-    boundaries.length === 0 ? linkText.length : Math.min(...boundaries);
+  const end = Math.min(linkText.length, ...boundaries);
   return linkText.slice(0, end).trim();
 }
 
@@ -44,19 +43,15 @@ function decodeLinkPath(path: string): string {
 function rawMarkdownDestination(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed.startsWith("<")) {
-    return trimmed.match(/^\S+/)?.[0] ?? "";
+    const firstWhitespace = trimmed.search(/\s/);
+    return firstWhitespace < 0 ? trimmed : trimmed.slice(0, firstWhitespace);
   }
   const closingBracket = trimmed.indexOf(">");
   return trimmed.slice(1, closingBracket >= 0 ? closingBracket : undefined);
 }
 
 function isLocalDestination(destination: string): boolean {
-  return (
-    destination !== "" &&
-    !destination.startsWith("#") &&
-    !destination.startsWith("/") &&
-    !EXTERNAL_SCHEME.test(destination)
-  );
+  return !destination.startsWith("/") && !EXTERNAL_SCHEME.test(destination);
 }
 
 function markdownDestination(raw: string): string | null {
@@ -71,13 +66,16 @@ function markdownDestination(raw: string): string | null {
 function inlineCodeRanges(line: string): Range[] {
   const ranges: Range[] = [];
   for (const match of line.matchAll(/(`+)(.*?)\1/g)) {
-    ranges.push({ from: match.index, to: match.index + match[0].length });
+    ranges.push({
+      from: match.index + (match[1] as string).length,
+      to: match.index + match[0].length,
+    });
   }
   return ranges;
 }
 
 function insideRange(position: number, ranges: readonly Range[]): boolean {
-  return ranges.some((range) => position >= range.from && position < range.to);
+  return ranges.some((range) => range.from <= position && position < range.to);
 }
 
 function skipWhitespace(line: string, start: number): number {
@@ -103,13 +101,10 @@ function listMarkerLength(line: string): number | null {
 
 function isEligibleMatch(
   match: RegExpMatchArray,
-  markerLength: number,
   codeRanges: readonly Range[],
 ): boolean {
-  const index = match.index ?? 0;
-  return (
-    index >= markerLength && match[1] !== "!" && !insideRange(index, codeRanges)
-  );
+  const index = match.index as number;
+  return match[1] !== "!" && !insideRange(index, codeRanges);
 }
 
 function linkSpan(
@@ -118,7 +113,7 @@ function linkSpan(
   linkPath: string,
   syntax: LinkSpan["syntax"],
 ): LinkSpan {
-  const index = match.index ?? 0;
+  const index = match.index as number;
   return {
     linkPath,
     from: lineFrom + index,
@@ -130,15 +125,14 @@ function linkSpan(
 function wikilinks(
   line: string,
   lineFrom: number,
-  markerLength: number,
   codeRanges: readonly Range[],
 ): LinkSpan[] {
   const links: LinkSpan[] = [];
   for (const match of line.matchAll(WIKILINK)) {
-    if (!isEligibleMatch(match, markerLength, codeRanges)) {
+    if (!isEligibleMatch(match, codeRanges)) {
       continue;
     }
-    const linkText = (match[2] ?? "").split("|", 1)[0]?.trim() ?? "";
+    const linkText = (match[2] as string).split("|", 1)[0]?.trim() ?? "";
     const linkPath = stripSubpath(linkText);
     if (linkPath !== "") {
       links.push(linkSpan(match, lineFrom, linkPath, "wikilink"));
@@ -150,15 +144,14 @@ function wikilinks(
 function markdownLinks(
   line: string,
   lineFrom: number,
-  markerLength: number,
   codeRanges: readonly Range[],
 ): LinkSpan[] {
   const links: LinkSpan[] = [];
   for (const match of line.matchAll(MARKDOWN_LINK)) {
-    if (!isEligibleMatch(match, markerLength, codeRanges)) {
+    if (!isEligibleMatch(match, codeRanges)) {
       continue;
     }
-    const linkPath = markdownDestination(match[2] ?? "");
+    const linkPath = markdownDestination(match[2] as string);
     if (linkPath !== null) {
       links.push(linkSpan(match, lineFrom, linkPath, "markdown"));
     }
@@ -174,8 +167,8 @@ export function parseListRow(line: string, lineFrom = 0): ListRowLinks | null {
 
   const codeRanges = inlineCodeRanges(line);
   const links = [
-    ...wikilinks(line, lineFrom, markerLength, codeRanges),
-    ...markdownLinks(line, lineFrom, markerLength, codeRanges),
+    ...wikilinks(line, lineFrom, codeRanges),
+    ...markdownLinks(line, lineFrom, codeRanges),
   ];
   links.sort((left, right) => left.from - right.from);
   return {
