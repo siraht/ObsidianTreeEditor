@@ -58,7 +58,7 @@
       "reason": "No supported source files were detected."
     },
     "mutation_acceptance": {
-      "applicable": false,
+      "applicable": true,
       "reason": "No Gherkin Examples-based acceptance specifications were detected."
     },
     "mutation_changed": {
