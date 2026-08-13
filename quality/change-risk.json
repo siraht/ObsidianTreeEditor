@@ -1,18 +1,20 @@
 {
   "schema_version": "1",
-  "summary": "Harden linked-note row detection and add executable regression, recovery, and acceptance evidence without changing the documented editor experience.",
+  "summary": "Add immediate multi-select persistence plus safe virtual and saved calculated fields over linked-note frontmatter, then harden the new behavior under the full quality gauntlet.",
   "risk_profile": "high_assurance",
   "production_scope": true,
   "reversible": true,
   "blast_radius": "single_service",
   "behavior_changes": [
-    "Markdown row parsing no longer depends on mutable global regular-expression cursors.",
-    "Regression and acceptance checks now exercise ambiguous links, excluded contexts, typed values, failed writes, retry, serialization, undo, and both field layouts."
+    "Every multi-select option click immediately persists the current selection without an Apply or Cancel step.",
+    "Users can define typed virtual calculations that recompute from linked-note frontmatter without writing an output key.",
+    "Users can define typed saved calculations that automatically synchronize only their output key in linked-note frontmatter.",
+    "Formula parsing rejects arbitrary code, invalid results, self-references, and calculated-field dependency cycles."
   ],
   "behavior_preserved": [
     "Obsidian remains the native Markdown editor and the plugin does not replace its document model.",
-    "Existing field selections, schemas, and inline/table layout settings remain compatible.",
-    "Frontmatter writes remain local, key-scoped, serialized per target note, visible on failure, and undoable.",
+    "Existing field selections, schemas, scalar controls, and inline/table layout settings remain compatible.",
+    "Frontmatter writes remain local, key-scoped, serialized per target note, and visible on failure; user edits remain undoable while derived synchronization does not replace user undo history.",
     "Rows without exactly one resolvable internal note link remain undecorated."
   ],
   "risk_factors": {
@@ -21,7 +23,7 @@
     "authorization": false,
     "privacy": false,
     "money": false,
-    "external_contract": false,
+    "external_contract": true,
     "migration": false,
     "concurrency": true,
     "irreversible_action": false,
@@ -34,8 +36,8 @@
     "private_data_exposure": false,
     "irreversible_execution": false
   },
-  "failure_detection": "Vitest unit/component tests, executable Gherkin acceptance mutation, frontmatter isolation assertions, build checks, and AgentGauntlet review evidence detect regressions.",
-  "rollback": "Disable the candidate plugin and reinstall the public main bundle at commit 92d52fa; linked notes remain ordinary Markdown and the in-memory rehearsal proves exact last-write restoration.",
+  "failure_detection": "Vitest unit/component tests, executable Gherkin acceptance mutation, formula mutation testing, frontmatter isolation assertions, an official Obsidian 1.13.7 host run, build checks, and AgentGauntlet review evidence detect regressions.",
+  "rollback": "Disable the candidate plugin and reinstall the prior public bundle at commit 60afebc; virtual calculations leave no note data behind and saved outputs remain ordinary removable frontmatter.",
   "human_review": [
     "behavior contract",
     "QA procedure",
