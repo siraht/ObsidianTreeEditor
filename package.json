@@ -1,11 +1,12 @@
 {
   "name": "obsidian-tree-editor",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "exports": "./src/index.ts",
   "scripts": {
     "build": "vite build --config vite.config.ts",
+    "vault:install": "bun run build && bun scripts/install-plugin.ts",
     "test": "vitest run src",
     "typecheck": "tsc -p tsconfig.json --pretty false",
     "vault:pull": "bun scripts/sync-third-space-vault.ts pull",

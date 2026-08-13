@@ -1,0 +1,132 @@
+{
+  "schemas": [
+    {
+      "key": "category",
+      "label": "Category",
+      "kind": "text",
+      "allowUnset": true
+    },
+    {
+      "key": "priority",
+      "label": "Priority",
+      "kind": "enum",
+      "allowUnset": true,
+      "options": [
+        {
+          "value": "P0",
+          "label": "P0"
+        },
+        {
+          "value": "P1",
+          "label": "P1"
+        },
+        {
+          "value": "P2",
+          "label": "P2"
+        },
+        {
+          "value": "P3",
+          "label": "P3"
+        }
+      ]
+    },
+    {
+      "key": "hands_on_minutes",
+      "label": "🤙 Hands-on",
+      "kind": "number",
+      "allowUnset": true
+    },
+    {
+      "key": "elapsed_minutes",
+      "label": "🟰 Elapsed",
+      "kind": "number",
+      "allowUnset": true
+    },
+    {
+      "key": "season_start",
+      "label": "Season start",
+      "kind": "text",
+      "allowUnset": true
+    },
+    {
+      "key": "season_end",
+      "label": "Season end",
+      "kind": "text",
+      "allowUnset": true
+    },
+    {
+      "key": "action_kind",
+      "label": "Action",
+      "kind": "text",
+      "allowUnset": true
+    },
+    {
+      "key": "identity_status",
+      "label": "Identity",
+      "kind": "enum",
+      "allowUnset": false,
+      "options": [
+        {
+          "value": "resolved",
+          "label": "resolved"
+        },
+        {
+          "value": "proposal",
+          "label": "proposal"
+        }
+      ]
+    }
+  ],
+  "noteFields": {},
+  "noteLayouts": {
+    "Checklists/weekday_opening.md": "table",
+    "Checklists/monday_opening.md": "table",
+    "Checklists/tuesday_opening.md": "table",
+    "Checklists/wednesday_opening.md": "table",
+    "Checklists/thursday_opening.md": "table",
+    "Checklists/friday_opening.md": "table",
+    "Checklists/weekend_opening.md": "table",
+    "Checklists/saturday_opening.md": "table",
+    "Checklists/sunday_opening.md": "table",
+    "Checklists/weekday_7_9.md": "table",
+    "Checklists/monday_7_9.md": "table",
+    "Checklists/tuesday_7_9.md": "table",
+    "Checklists/wednesday_7_9.md": "table",
+    "Checklists/thursday_7_9.md": "table",
+    "Checklists/friday_7_9.md": "table",
+    "Checklists/weekday_cleaning.md": "table",
+    "Checklists/monday_cleaning.md": "table",
+    "Checklists/tuesday_cleaning.md": "table",
+    "Checklists/wednesday_cleaning.md": "table",
+    "Checklists/thursday_cleaning.md": "table",
+    "Checklists/friday_cleaning.md": "table",
+    "Checklists/weekday_reopen.md": "table",
+    "Checklists/monday_reopen.md": "table",
+    "Checklists/tuesday_reopen.md": "table",
+    "Checklists/wednesday_reopen.md": "table",
+    "Checklists/thursday_reopen.md": "table",
+    "Checklists/friday_reopen.md": "table",
+    "Checklists/daily_midday.md": "table",
+    "Checklists/monday_midday.md": "table",
+    "Checklists/tuesday_midday.md": "table",
+    "Checklists/wednesday_midday.md": "table",
+    "Checklists/thursday_midday.md": "table",
+    "Checklists/friday_midday.md": "table",
+    "Checklists/saturday_midday.md": "table",
+    "Checklists/sunday_midday.md": "table",
+    "Checklists/closing.md": "table",
+    "Checklists/monday_closing.md": "table",
+    "Checklists/tuesday_closing.md": "table",
+    "Checklists/wednesday_closing.md": "table",
+    "Checklists/thursday_closing.md": "table",
+    "Checklists/friday_closing.md": "table",
+    "Checklists/saturday_closing.md": "table",
+    "Checklists/sunday_closing.md": "table"
+  },
+  "defaultFields": [
+    "category",
+    "priority",
+    "hands_on_minutes",
+    "elapsed_minutes"
+  ]
+}

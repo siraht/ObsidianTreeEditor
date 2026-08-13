@@ -1,9 +1,9 @@
 {
   "id": "tree-editor-linked-properties",
   "name": "Tree Editor Linked Properties",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "minAppVersion": "1.13.1",
-  "description": "Edits configurable linked-note properties directly beside Markdown list rows.",
+  "description": "Edits linked-note fields and maps Third Space task dependencies, hierarchy, and schedule on an interactive canvas.",
   "author": "Tree Editor",
   "isDesktopOnly": false
 }
