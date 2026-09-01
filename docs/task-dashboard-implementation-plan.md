@@ -27,53 +27,53 @@ The dashboard is an operations ledger rather than a generic database table: stro
 
 ### Creating a dashboard
 
-- [ ] Register a `tree-dashboard` Markdown code block processor.
-- [ ] Add **Insert task dashboard** to the command palette.
-- [ ] The command inserts a complete Third Space weekly preset at the cursor.
-- [ ] Provide a compact **Configure** action in each rendered dashboard.
-- [ ] Configuration changes rewrite the owning code block immediately and rerender; closing the chooser is sufficient.
-- [ ] Support a generic folder/frontmatter preset as well as the Third Space weekly preset.
+- [x] Register a `tree-dashboard` Markdown code block processor.
+- [x] Add **Insert task dashboard** to the command palette.
+- [x] The command inserts a complete Third Space weekly preset at the cursor.
+- [x] Provide a compact **Configure** action in each rendered dashboard.
+- [x] Configuration changes rewrite the owning code block immediately and rerender; closing the chooser is sufficient.
+- [x] Support a generic folder/frontmatter preset as well as the Third Space weekly preset.
 
 ### Third Space weekly preset
 
-- [ ] Render days Monday through Sunday in an explicit, stable order.
-- [ ] Render weekday phases in employee order: Customer-Ready Opening, 7–9am, Cleaning, Ready to Reopen, Midday, Closing.
-- [ ] Render weekend phases: Full Opening, Midday, Closing.
-- [ ] Resolve aggregate-profile inheritance and day-specific excludes exactly once through `resolveAssignment`.
-- [ ] Sort tasks by resolved configured order, then stable task order key and task id.
-- [ ] Preserve parent/subtask hierarchy and indentation.
-- [ ] Allow one task note to appear in multiple day/phase occurrences.
-- [ ] Hide empty phases by default, with an immediate toggle to show them.
+- [x] Render days Monday through Sunday in an explicit, stable order.
+- [x] Render weekday phases in employee order: Customer-Ready Opening, 7–9am, Cleaning, Ready to Reopen, Midday, Closing.
+- [x] Render weekend phases: Full Opening, Midday, Closing.
+- [x] Resolve aggregate-profile inheritance and day-specific excludes exactly once through `resolveAssignment`.
+- [x] Sort tasks by resolved configured order, then stable task order key and task id.
+- [x] Preserve parent/subtask hierarchy and indentation.
+- [x] Allow one task note to appear in multiple day/phase occurrences.
+- [x] Hide empty phases by default, with an immediate toggle to show them.
 
 ### Generic dashboards
 
-- [ ] Read Markdown notes only below the configured source folder.
-- [ ] Filter with a small declarative condition set (`equals`, `notEquals`, `contains`, `exists`).
-- [ ] Group by one real or calculated property.
-- [ ] Accept explicit group order, with remaining groups sorted naturally.
-- [ ] Sort by multiple fields, each ascending or descending, with path as the stable final tie-breaker.
-- [ ] Support ungrouped lists.
-- [ ] Treat arrays as multi-valued groups when configured, without duplicating a row inside one group.
+- [x] Read Markdown notes only below the configured source folder.
+- [x] Filter with a small declarative condition set (`equals`, `notEquals`, `contains`, `exists`).
+- [x] Group by one real or calculated property.
+- [x] Accept explicit group order, with remaining groups sorted naturally.
+- [x] Sort by multiple fields, each ascending or descending, with path as the stable final tie-breaker.
+- [x] Support ungrouped lists.
+- [x] Treat arrays as multi-valued groups when configured, without duplicating a row inside one group.
 
 ### Editing and movement
 
-- [ ] Open the source task note from its title.
-- [ ] Render configured visible properties as typed controls using saved field schemas when available.
-- [ ] Infer safe text, number, boolean, date, select, and multi-select fallbacks for unconfigured properties.
-- [ ] Save each control immediately through `FileManager.processFrontMatter()`.
-- [ ] Surface saving, saved, invalid, and failed states without hiding the existing value.
-- [ ] Make changes reactive across every occurrence of the same task.
-- [ ] If the grouping field is editable, changing it immediately moves the row to the correct group.
-- [ ] In Third Space configuration projection, provide earlier/later controls that update the selected day profile's assignment order.
-- [ ] Explain inherited assignment order and require an explicit day override before day-specific reordering.
+- [x] Open the source task note from its title.
+- [x] Render configured visible properties as typed controls using saved field schemas when available.
+- [x] Infer safe text, number, boolean, date, and multi-select fallbacks for unconfigured properties; configured enums render selects.
+- [x] Save each control immediately through `FileManager.processFrontMatter()`.
+- [x] Surface saving, saved, invalid, and failed states without hiding the existing value.
+- [x] Make changes reactive across every occurrence of the same task.
+- [x] If the grouping field is editable, changing it immediately moves the row to the correct group.
+- [x] In Third Space configuration projection, provide earlier/later controls that update the selected day profile's assignment order.
+- [x] Explain inherited assignment order and require an explicit day override before day-specific reordering.
 
 ### Live employee projection
 
-- [ ] Define and validate a versioned local execution-state JSON format.
-- [ ] Port the Third Space run comparator and phase rules with parity fixtures from `space_todo_mapping`.
-- [ ] When the configured state file exists, merge run state onto canonical task occurrences and label the dashboard **Live run**.
-- [ ] When it is absent or invalid, fall back to **Configuration preview** with a visible explanation.
-- [ ] Never write run completion/blocking state into task frontmatter; that state belongs to the active Ops run.
+- [x] Define and validate a versioned local execution-state JSON format.
+- [x] Port the Third Space run comparator and phase rules with parity fixtures from `space_todo_mapping`.
+- [x] When the configured state file exists, merge run state onto canonical task occurrences and label the dashboard **Live run**.
+- [x] When it is absent or invalid, fall back to **Configuration preview** with a visible explanation.
+- [x] Never write run completion/blocking state into task frontmatter; that state belongs to the active Ops run.
 
 ## Technical implementation
 
@@ -96,21 +96,21 @@ The dashboard is an operations ledger rather than a generic database table: stro
 
 ### Phase 2 — scoped repository and mutations
 
-- [ ] Add reusable recursive folder enumeration without `vault.getMarkdownFiles()`.
-- [ ] Add dashboard note records sourced from `MetadataCache`.
-- [ ] Add typed property mutation with per-file serialization.
-- [ ] Add assignment-order override/reorder mutations.
-- [ ] Add refresh subscriptions that debounce metadata bursts and dispose cleanly.
-- [ ] Verify dashboards never refresh for unrelated file changes.
+- [x] Add reusable recursive folder enumeration without `vault.getMarkdownFiles()`.
+- [x] Add dashboard note records sourced from `MetadataCache`.
+- [x] Add typed property mutation with per-file serialization.
+- [x] Add assignment-order override/reorder mutations.
+- [x] Add refresh subscriptions that debounce metadata bursts and dispose cleanly.
+- [x] Restrict refresh predicates to the configured folder or Third Space operational paths; actual Obsidian verification remains in Phase 5.
 
 ### Phase 3 — Markdown renderer and configuration
 
-- [ ] Register the code block processor and lifecycle child.
-- [ ] Render loading, empty, invalid configuration, and populated states.
-- [ ] Render accessible day tabs/sections, phase headings, hierarchy, and metadata controls.
-- [ ] Implement horizontal property overflow without broad CSS selectors.
-- [ ] Add immediate dashboard configuration chooser.
-- [ ] Add preset insertion command and example dashboard note.
+- [x] Register the code block processor and lifecycle child.
+- [x] Render loading, empty, invalid configuration, and populated states.
+- [x] Render accessible day sections, phase headings, hierarchy, and metadata controls.
+- [x] Implement horizontal property overflow without broad CSS selectors.
+- [x] Add immediate dashboard configuration chooser.
+- [x] Add preset insertion command and example dashboard note.
 
 ### Phase 4 — integration and compatibility
 
@@ -182,6 +182,7 @@ The dashboard is an operations ledger rather than a generic database table: stro
 - 2026-09-01 — Reconciled the user's stashed README with the Canvas documentation as `89ddbdd`.
 - 2026-09-01 — Baseline evidence: ESLint passed with zero warnings; TypeScript passed; 15 test files/82 tests passed; production Vite build passed.
 - 2026-09-01 — Completed the pure dashboard engine: generic filters/groups/multi-key sorts, seven-day Third Space profile projection, hierarchy depth, versioned local execution state, and a comparator ported from the employee app. Eight focused tests pass.
+- 2026-09-01 — Added folder-scoped repositories, calculated-value projection/materialization, guarded day-order overrides, lifecycle-safe Markdown rendering, immediate configuration writes, typed inline controls, responsive ledger styling, and a two-mode reference dashboard.
 
 ## Lessons and risks
 
@@ -196,3 +197,4 @@ The dashboard is an operations ledger rather than a generic database table: stro
 Evidence will be appended here with commit ids, command output summaries, fixture counts, measured render/query times, and actual Obsidian screenshots as each phase completes.
 
 - Phase 1 pre-commit: TypeScript passed; dashboard config and engine linted with zero warnings; 2 focused test files/8 tests passed in 202 ms.
+- Phases 2–3 pre-commit: ESLint passed with zero warnings; TypeScript passed; 18 test files/93 tests passed. Production build passed at 2.302 MB (707.77 KB gzip), an increase of 23.89 KB raw/6.75 KB gzip over the consolidated Canvas baseline.

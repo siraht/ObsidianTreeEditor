@@ -6,6 +6,8 @@ import {
   Notice,
   Plugin,
   TFile,
+  stringifyYaml,
+  type MarkdownPostProcessorContext,
 } from "obsidian";
 import type { EditorView } from "@codemirror/view";
 import { compileCalculation, findCalculationCycle } from "./calculations.ts";
@@ -39,6 +41,10 @@ import {
   TaskCanvasView,
 } from "./task-canvas-view.tsx";
 import { TaskGraphRepository } from "./task-graph-repository.ts";
+import { TaskDashboardConfigModal } from "./task-dashboard-config-modal.ts";
+import { dashboardSpecData, type DashboardSpec } from "./task-dashboard-config.ts";
+import { TaskDashboardRepository } from "./task-dashboard-repository.ts";
+import { TaskDashboardRenderChild } from "./task-dashboard-view.ts";
 import {
   DEFAULT_TASK_CANVAS_STATE,
   normalizeTaskCanvasState,
@@ -857,6 +863,7 @@ export default class TreeEditorLinkedPropertiesPlugin extends Plugin {
   #defaultFields: string[] = ["status"];
   readonly #materializations = new Map<string, string>();
   #taskGraphRepository!: TaskGraphRepository;
+  #taskDashboardRepository!: TaskDashboardRepository;
   #taskCanvasState: TaskCanvasState = DEFAULT_TASK_CANVAS_STATE;
   readonly #taskCanvasViews = new Set<TaskCanvasView>();
 
@@ -865,6 +872,7 @@ export default class TreeEditorLinkedPropertiesPlugin extends Plugin {
     this.#loadPluginData(data);
     this.#initializeServices();
     this.#registerTaskCanvas();
+    this.#registerTaskDashboard();
     this.#registerEditor();
     this.#registerCommands();
     this.#registerEvents();
@@ -922,6 +930,11 @@ export default class TreeEditorLinkedPropertiesPlugin extends Plugin {
       onStateChanged: (targetPath) =>
         this.#registry.refreshTarget(targetPath, "mutation"),
     });
+    this.#taskDashboardRepository = new TaskDashboardRepository(this.app, {
+      schemas: () => this.#configuredSchemas,
+      materialize: (path, schema, value) =>
+        this.#materializeCalculation(path, schema, value),
+    });
   }
 
   #registerEditor(): void {
@@ -954,9 +967,63 @@ export default class TreeEditorLinkedPropertiesPlugin extends Plugin {
 
   #registerCommands(): void {
     this.#registerTaskCanvasCommand();
+    this.#registerTaskDashboardCommand();
     this.#registerChooserCommand();
     this.#registerLayoutCommand();
     this.#registerUndoCommand();
+  }
+
+  #registerTaskDashboard(): void {
+    this.registerMarkdownCodeBlockProcessor(
+      "tree-dashboard",
+      (source, element, context) => {
+        const child = new TaskDashboardRenderChild(element, source, {
+          app: this.app,
+          repository: this.#taskDashboardRepository,
+          mutations: this.#mutations,
+          schemas: () => this.#configuredSchemas,
+          configure: (spec, fields) => {
+            new TaskDashboardConfigModal(this.app, spec, fields, async (next) =>
+              this.#saveDashboardSpec(context, element, next),
+            ).open();
+          },
+        });
+        context.addChild(child);
+      },
+    );
+  }
+
+  #registerTaskDashboardCommand(): void {
+    this.addCommand({
+      id: "insert-task-dashboard",
+      name: "Insert task dashboard",
+      editorCallback: (editor) => {
+        editor.replaceSelection(
+          "```tree-dashboard\npreset: third-space-week\nfields:\n  - category\n  - priority\n  - hands_on_minutes\nsort: configured\nshowEmpty: false\n```",
+        );
+      },
+    });
+  }
+
+  async #saveDashboardSpec(
+    context: MarkdownPostProcessorContext,
+    element: HTMLElement,
+    spec: DashboardSpec,
+  ): Promise<void> {
+    const file = this.app.vault.getAbstractFileByPath(context.sourcePath);
+    if (!(file instanceof TFile)) throw new Error("Dashboard note is no longer available.");
+    const section = context.getSectionInfo(element);
+    if (section === null) throw new Error("Obsidian could not locate this dashboard block.");
+    const replacement = `\`\`\`tree-dashboard\n${stringifyYaml(dashboardSpecData(spec)).trimEnd()}\n\`\`\``;
+    await this.app.vault.process(file, (content) => {
+      const lines = content.split("\n");
+      lines.splice(
+        section.lineStart,
+        section.lineEnd - section.lineStart + 1,
+        ...replacement.split("\n"),
+      );
+      return lines.join("\n");
+    });
   }
 
   #registerTaskCanvas(): void {

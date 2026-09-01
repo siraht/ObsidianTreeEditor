@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeDashboardConfig } from "./task-dashboard-config.ts";
+import { dashboardSpecData, normalizeDashboardConfig } from "./task-dashboard-config.ts";
 
 describe("dashboard configuration", () => {
   it("normalizes the one-line Third Space preset with safe defaults", () => {
@@ -43,5 +43,17 @@ describe("dashboard configuration", () => {
       filters: [{ field: "status", operator: "maybe" }],
       sort: { field: "due", direction: "sideways" },
     }).issues).toHaveLength(2);
+  });
+
+  it("round-trips the normalized data used by immediate configuration writes", () => {
+    const normalized = normalizeDashboardConfig({
+      preset: "generic",
+      source: "Tasks",
+      groupBy: "category",
+      sort: [{ field: "priority", direction: "asc" }],
+      fields: ["priority"],
+    });
+    expect(normalized.spec).not.toBeNull();
+    expect(normalizeDashboardConfig(dashboardSpecData(normalized.spec!))).toEqual(normalized);
   });
 });

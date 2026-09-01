@@ -1,6 +1,8 @@
 import { normalizePath, TFile, TFolder, type App } from "obsidian";
 import type { TaskGraph, TaskGraphEdge } from "./task-graph.ts";
 import { buildTaskGraph } from "./task-graph.ts";
+import { resolveAssignment } from "./third-space-profiles.ts";
+import { markdownFilesBelow } from "./vault-folders.ts";
 
 function record(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -34,16 +36,9 @@ export class TaskGraphRepository {
     const files: TFile[] = [];
     for (const path of ["Tasks", "Checklists", "Inbox"]) {
       const root = this.#app.vault.getAbstractFileByPath(path);
-      if (root instanceof TFolder) this.#collectMarkdown(root, files);
+      if (root instanceof TFolder) files.push(...markdownFilesBelow(root));
     }
     return files;
-  }
-
-  #collectMarkdown(folder: TFolder, files: TFile[]): void {
-    for (const child of folder.children) {
-      if (child instanceof TFolder) this.#collectMarkdown(child, files);
-      else if (child instanceof TFile && child.extension === "md") files.push(child);
-    }
   }
 
   async openTask(taskId: string): Promise<void> {
@@ -109,6 +104,53 @@ export class TaskGraphRepository {
       );
       schedules[edge.profileKey] = schedule;
       values.occurrence_schedules = schedules;
+    });
+  }
+
+  async overrideAssignment(taskId: string, profileKey: string): Promise<void> {
+    const node = this.load().nodes.find((candidate) => candidate.id === taskId);
+    if (node === undefined) throw new Error(`Task ${taskId} no longer exists.`);
+    const resolved = resolveAssignment(node.assignments, profileKey);
+    if (!resolved.included) throw new Error("Only included inherited assignments can be overridden.");
+    await this.#writeAssignment(node.id, profileKey, resolved.order ?? 100);
+  }
+
+  async moveAssignment(taskId: string, profileKey: string, direction: -1 | 1): Promise<void> {
+    const graph = this.load();
+    const rows = graph.nodes
+      .filter((node) => !node.archived)
+      .map((node) => ({ node, assignment: resolveAssignment(node.assignments, profileKey) }))
+      .filter(({ assignment }) => assignment.included)
+      .sort(
+        (left, right) =>
+          (left.assignment.order ?? Number.MAX_SAFE_INTEGER) -
+            (right.assignment.order ?? Number.MAX_SAFE_INTEGER) ||
+          left.node.orderKey.localeCompare(right.node.orderKey) ||
+          left.node.id.localeCompare(right.node.id),
+      );
+    const index = rows.findIndex(({ node }) => node.id === taskId);
+    const current = rows[index];
+    const neighbor = rows[index + direction];
+    if (current === undefined || neighbor === undefined) return;
+    if (current.assignment.inherited === true) {
+      throw new Error("Override the inherited day assignment before reordering it.");
+    }
+    if (neighbor.assignment.inherited === true) {
+      throw new Error("Override the neighboring inherited assignment before swapping their order.");
+    }
+    const currentOrder = current.assignment.order ?? index + 1;
+    const neighborOrder = neighbor.assignment.order ?? index + direction + 1;
+    await this.#writeAssignment(current.node.id, profileKey, neighborOrder);
+    await this.#writeAssignment(neighbor.node.id, profileKey, currentOrder);
+  }
+
+  async #writeAssignment(taskId: string, profileKey: string, order: number): Promise<void> {
+    const file = this.#taskFile(taskId);
+    await this.#app.fileManager.processFrontMatter(file, (frontmatter) => {
+      const values = frontmatter as Record<string, unknown>;
+      const assignments = record(values.assignments);
+      assignments[profileKey] = { included: true, order };
+      values.assignments = assignments;
     });
   }
 

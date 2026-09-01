@@ -21,6 +21,28 @@ export const DEFAULT_THIRD_SPACE_DASHBOARD: ThirdSpaceDashboardSpec = {
   executionStatePath: ".third-space/current-run.json",
 };
 
+export function dashboardSpecData(spec: DashboardSpec): Record<string, unknown> {
+  if (spec.kind === "third-space-week") {
+    return {
+      preset: "third-space-week",
+      fields: spec.fields,
+      sort: spec.sortMode,
+      showEmpty: spec.showEmpty,
+      executionState: spec.executionStatePath,
+    };
+  }
+  return {
+    preset: "generic",
+    source: spec.source,
+    ...(spec.filters.length === 0 ? {} : { filters: spec.filters }),
+    groupBy: spec.groupBy,
+    groupOrder: spec.groupOrder,
+    multiValueGroups: spec.multiValueGroups,
+    sort: spec.sort,
+    fields: spec.fields,
+  };
+}
+
 const FILTER_OPERATORS = new Set<DashboardFilter["operator"]>([
   "equals",
   "notEquals",
