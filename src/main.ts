@@ -34,6 +34,16 @@ import {
 } from "./obsidian-adapter.ts";
 import { parseListRow } from "./rows.ts";
 import { normalizePropertySchemas, parsePropertyOptions } from "./schema.ts";
+import {
+  TASK_CANVAS_VIEW_TYPE,
+  TaskCanvasView,
+} from "./task-canvas-view.tsx";
+import { TaskGraphRepository } from "./task-graph-repository.ts";
+import {
+  DEFAULT_TASK_CANVAS_STATE,
+  normalizeTaskCanvasState,
+  type TaskCanvasState,
+} from "./task-canvas-state.ts";
 
 const DEFAULT_SCHEMAS: readonly PropertySchema[] = [
   {
@@ -69,6 +79,7 @@ interface PluginData {
   noteFields?: unknown;
   defaultFields?: unknown;
   noteLayouts?: unknown;
+  taskCanvas?: unknown;
 }
 
 interface FieldChoice {
@@ -845,11 +856,15 @@ export default class TreeEditorLinkedPropertiesPlugin extends Plugin {
   #noteLayouts: Record<string, LinkedFieldsLayout> = {};
   #defaultFields: string[] = ["status"];
   readonly #materializations = new Map<string, string>();
+  #taskGraphRepository!: TaskGraphRepository;
+  #taskCanvasState: TaskCanvasState = DEFAULT_TASK_CANVAS_STATE;
+  readonly #taskCanvasViews = new Set<TaskCanvasView>();
 
   async onload(): Promise<void> {
     const data = (await this.loadData()) as PluginData | null;
     this.#loadPluginData(data);
     this.#initializeServices();
+    this.#registerTaskCanvas();
     this.#registerEditor();
     this.#registerCommands();
     this.#registerEvents();
@@ -865,6 +880,7 @@ export default class TreeEditorLinkedPropertiesPlugin extends Plugin {
     this.#noteFields = normalizeNoteFieldSelections(data?.noteFields);
     this.#noteLayouts = normalizeNoteLayouts(data?.noteLayouts);
     this.#defaultFields = normalizedDefaultFields(data?.defaultFields);
+    this.#taskCanvasState = normalizeTaskCanvasState(data?.taskCanvas);
     if (normalized.issues.length > 0) {
       console.warn(
         "Tree Editor Linked Properties ignored invalid schema entries",
@@ -899,6 +915,7 @@ export default class TreeEditorLinkedPropertiesPlugin extends Plugin {
   #initializeServices(): void {
     this.#store = new ObsidianPropertyStore(this.app);
     this.#resolver = new ObsidianLinkResolver(this.app);
+    this.#taskGraphRepository = new TaskGraphRepository(this.app);
     this.#mutations = new PropertyMutationCoordinator({
       reader: this.#store,
       writer: this.#store,
@@ -936,9 +953,49 @@ export default class TreeEditorLinkedPropertiesPlugin extends Plugin {
   }
 
   #registerCommands(): void {
+    this.#registerTaskCanvasCommand();
     this.#registerChooserCommand();
     this.#registerLayoutCommand();
     this.#registerUndoCommand();
+  }
+
+  #registerTaskCanvas(): void {
+    this.registerView(
+      TASK_CANVAS_VIEW_TYPE,
+      (leaf) => {
+        const view = new TaskCanvasView(leaf, {
+          repository: this.#taskGraphRepository,
+          getState: () => this.#taskCanvasState,
+          saveState: async (state) => {
+            this.#taskCanvasState = state;
+            await this.#savePluginData();
+          },
+          onDispose: (closed) => this.#taskCanvasViews.delete(closed),
+        });
+        this.#taskCanvasViews.add(view);
+        return view;
+      },
+    );
+    this.addRibbonIcon("git-fork", "Open Task Canvas", () => {
+      void this.#activateTaskCanvas();
+    });
+  }
+
+  #registerTaskCanvasCommand(): void {
+    this.addCommand({
+      id: "open-task-canvas",
+      name: "Open Task Canvas",
+      callback: () => void this.#activateTaskCanvas(),
+    });
+  }
+
+  async #activateTaskCanvas(): Promise<void> {
+    const existing = this.app.workspace.getLeavesOfType(TASK_CANVAS_VIEW_TYPE)[0];
+    const leaf = existing ?? this.app.workspace.getLeaf("tab");
+    if (existing === undefined) {
+      await leaf.setViewState({ type: TASK_CANVAS_VIEW_TYPE, active: true });
+    }
+    await this.app.workspace.revealLeaf(leaf);
   }
 
   #registerChooserCommand(): void {
@@ -1034,11 +1091,13 @@ export default class TreeEditorLinkedPropertiesPlugin extends Plugin {
       this.app.metadataCache.on("changed", (file) => {
         this.#mutations.clearTargetStatuses(file.path);
         this.#registry.refreshTarget(file.path, "changed");
+        this.#refreshTaskCanvases();
       }),
     );
     this.registerEvent(
       this.app.metadataCache.on("deleted", (file) => {
         this.#registry.refreshTarget(file.path, "deleted");
+        this.#refreshTaskCanvases();
       }),
     );
   }
@@ -1061,9 +1120,10 @@ export default class TreeEditorLinkedPropertiesPlugin extends Plugin {
       ),
     );
     this.registerEvent(
-      this.app.metadataCache.on("resolved", () =>
-        this.#registry.refreshAll("resolved"),
-      ),
+      this.app.metadataCache.on("resolved", () => {
+        this.#registry.refreshAll("resolved");
+        this.#refreshTaskCanvases();
+      }),
     );
   }
 
@@ -1081,6 +1141,7 @@ export default class TreeEditorLinkedPropertiesPlugin extends Plugin {
       file.path,
     );
     if (fieldsRenamed || layoutRenamed) void this.#savePluginData();
+    this.#refreshTaskCanvases();
   }
 
   #handleDelete(file: unknown): void {
@@ -1089,6 +1150,11 @@ export default class TreeEditorLinkedPropertiesPlugin extends Plugin {
     delete this.#noteFields[file.path];
     delete this.#noteLayouts[file.path];
     void this.#savePluginData();
+    this.#refreshTaskCanvases();
+  }
+
+  #refreshTaskCanvases(): void {
+    for (const view of this.#taskCanvasViews) view.refresh();
   }
 
   openFieldChooser(sourcePath: string): void {
@@ -1366,6 +1432,7 @@ export default class TreeEditorLinkedPropertiesPlugin extends Plugin {
       noteFields: this.#noteFields,
       noteLayouts: this.#noteLayouts,
       defaultFields: this.#defaultFields,
+      taskCanvas: this.#taskCanvasState,
     } satisfies PluginData);
   }
 }

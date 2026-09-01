@@ -76,6 +76,28 @@ Restart Obsidian, then enable **Tree Editor Linked Properties** under **Settings
 
 ## Use
 
+## Third Space Task Canvas
+
+Open **Task Canvas** from the ribbon or command palette. The canvas reads canonical task and
+checklist frontmatter directly from the vault and offers four compatible arrangements:
+
+- **Dependency map** uses the guarded task and occurrence prerequisites.
+- **Mind map** follows parent/subtask identity.
+- **Timeline** places work by checklist target or availability time.
+- **Manual canvas** preserves freeform positions.
+
+Each node has a blue input port on the left and orange prerequisite port on the right. Drag from a
+prerequisite's right port to a dependent task's left port to write the edge to Markdown. Deleting a
+selected edge removes that exact frontmatter reference. Cycles, self-links, and duplicates are
+rejected. Dragging a task pins its position; **Indicators** controls which operational fields appear
+on every node. Checklist and text filters constrain the surface without changing the underlying
+vault.
+
+The built-in `status`, `priority`, `due`, `estimate`, and `done` definitions cover common task
+frontmatter. Additional existing keys are discovered and conservatively typed from cached
+frontmatter. Definitions created in the in-note editor are persisted in `data.json`; configured
+types and enum options always take precedence over inference.
+
 ### Choose the fields for a note
 
 On a list row with one resolvable wikilink or internal Markdown link, select **Fields**. The chooser lists properties found in that source note's linked notes.
