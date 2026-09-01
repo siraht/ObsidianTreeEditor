@@ -1,0 +1,195 @@
+# Task Dashboard implementation plan
+
+Status: in progress
+
+Started: 2026-09-01
+
+Branch: `agent/task-dashboard`
+
+## Outcome
+
+Add a native Obsidian dashboard that can gather task notes, group them by frontmatter or Third Space checklist phase, sort them deterministically, and edit their source metadata without leaving the dashboard. A change to a task note must immediately move every visible occurrence to its new group and order.
+
+The primary preset reproduces Third Space employees' Monday-through-Sunday checklist structure: Customer-Ready Opening or Full Opening, 7–9am, Cleaning, Ready to Reopen, Midday, and Closing. It uses the same profile inheritance and configured order as the Ops configuration. A separate run-state projection reproduces the live employee ordering when a local execution-state snapshot is present; the plugin does not silently call the Ops service or store credentials.
+
+## Non-goals and boundaries
+
+- [x] Keep Obsidian's native Markdown editor; do not build or extract another editor.
+- [x] Do not require Dataview. Dataview remains compatible but is not a runtime dependency.
+- [x] Do not enumerate unrelated vault files. Generic dashboards scan only their configured folder; the Third Space preset scans `Tasks`, `Checklists`, and optionally its local run-state file.
+- [x] Do not add Apply/Cancel interaction. Dashboard configuration and field edits take effect immediately.
+- [x] Do not send network requests from the plugin. Ops publication remains an explicit CLI workflow.
+- [x] Do not pretend configuration order is live run order. The UI labels the active projection and explains when live state is unavailable.
+
+## User-facing design
+
+The dashboard is an operations ledger rather than a generic database table: strong day dividers, compact phase bands, nested checklist rows, and quiet but fully accessible metadata controls. It must remain readable in narrow panes, dark themes, and keyboard-only use.
+
+### Creating a dashboard
+
+- [ ] Register a `tree-dashboard` Markdown code block processor.
+- [ ] Add **Insert task dashboard** to the command palette.
+- [ ] The command inserts a complete Third Space weekly preset at the cursor.
+- [ ] Provide a compact **Configure** action in each rendered dashboard.
+- [ ] Configuration changes rewrite the owning code block immediately and rerender; closing the chooser is sufficient.
+- [ ] Support a generic folder/frontmatter preset as well as the Third Space weekly preset.
+
+### Third Space weekly preset
+
+- [ ] Render days Monday through Sunday in an explicit, stable order.
+- [ ] Render weekday phases in employee order: Customer-Ready Opening, 7–9am, Cleaning, Ready to Reopen, Midday, Closing.
+- [ ] Render weekend phases: Full Opening, Midday, Closing.
+- [ ] Resolve aggregate-profile inheritance and day-specific excludes exactly once through `resolveAssignment`.
+- [ ] Sort tasks by resolved configured order, then stable task order key and task id.
+- [ ] Preserve parent/subtask hierarchy and indentation.
+- [ ] Allow one task note to appear in multiple day/phase occurrences.
+- [ ] Hide empty phases by default, with an immediate toggle to show them.
+
+### Generic dashboards
+
+- [ ] Read Markdown notes only below the configured source folder.
+- [ ] Filter with a small declarative condition set (`equals`, `notEquals`, `contains`, `exists`).
+- [ ] Group by one real or calculated property.
+- [ ] Accept explicit group order, with remaining groups sorted naturally.
+- [ ] Sort by multiple fields, each ascending or descending, with path as the stable final tie-breaker.
+- [ ] Support ungrouped lists.
+- [ ] Treat arrays as multi-valued groups when configured, without duplicating a row inside one group.
+
+### Editing and movement
+
+- [ ] Open the source task note from its title.
+- [ ] Render configured visible properties as typed controls using saved field schemas when available.
+- [ ] Infer safe text, number, boolean, date, select, and multi-select fallbacks for unconfigured properties.
+- [ ] Save each control immediately through `FileManager.processFrontMatter()`.
+- [ ] Surface saving, saved, invalid, and failed states without hiding the existing value.
+- [ ] Make changes reactive across every occurrence of the same task.
+- [ ] If the grouping field is editable, changing it immediately moves the row to the correct group.
+- [ ] In Third Space configuration projection, provide earlier/later controls that update the selected day profile's assignment order.
+- [ ] Explain inherited assignment order and require an explicit day override before day-specific reordering.
+
+### Live employee projection
+
+- [ ] Define and validate a versioned local execution-state JSON format.
+- [ ] Port the Third Space run comparator and phase rules with parity fixtures from `space_todo_mapping`.
+- [ ] When the configured state file exists, merge run state onto canonical task occurrences and label the dashboard **Live run**.
+- [ ] When it is absent or invalid, fall back to **Configuration preview** with a visible explanation.
+- [ ] Never write run completion/blocking state into task frontmatter; that state belongs to the active Ops run.
+
+## Technical implementation
+
+### Phase 0 — consolidate the baseline
+
+- [x] Merge the reviewed 0.5.1 editor work with the unreleased 0.6 Ops/Canvas branch.
+- [x] Preserve immediate-save field selection and multi-select behavior.
+- [x] Preserve Community Plugins fixes: Obsidian element helpers, no broad `:has`, scoped file access, and clean release assets.
+- [x] Scope the task graph repository to `Tasks`, `Checklists`, and `Inbox`.
+- [x] Restore and reconcile the user's stashed README work.
+- [x] Verify lint, typecheck, 82 tests, and production build.
+
+### Phase 1 — pure query and projection engine
+
+- [ ] Add normalized dashboard configuration types and parser.
+- [ ] Add generic filtering, grouping, multi-key sorting, and stable value comparison.
+- [ ] Add Third Space day/phase projection and hierarchy reconstruction.
+- [ ] Add live run-state normalization and exact employee comparator.
+- [ ] Cover malformed configuration, missing folders, unknown fields, arrays, nulls, inheritance, excludes, ties, and duplicate occurrences.
+
+### Phase 2 — scoped repository and mutations
+
+- [ ] Add reusable recursive folder enumeration without `vault.getMarkdownFiles()`.
+- [ ] Add dashboard note records sourced from `MetadataCache`.
+- [ ] Add typed property mutation with per-file serialization.
+- [ ] Add assignment-order override/reorder mutations.
+- [ ] Add refresh subscriptions that debounce metadata bursts and dispose cleanly.
+- [ ] Verify dashboards never refresh for unrelated file changes.
+
+### Phase 3 — Markdown renderer and configuration
+
+- [ ] Register the code block processor and lifecycle child.
+- [ ] Render loading, empty, invalid configuration, and populated states.
+- [ ] Render accessible day tabs/sections, phase headings, hierarchy, and metadata controls.
+- [ ] Implement horizontal property overflow without broad CSS selectors.
+- [ ] Add immediate dashboard configuration chooser.
+- [ ] Add preset insertion command and example dashboard note.
+
+### Phase 4 — integration and compatibility
+
+- [ ] Ensure linked-row controls, Task Canvas, and dashboards share writes without stale displays.
+- [ ] Keep pop-out windows document-aware.
+- [ ] Confirm no production `document.createElement`, broad `:has`, or vault-wide enumeration.
+- [ ] Confirm no network request is introduced into the plugin bundle.
+- [ ] Update README, privacy disclosure, examples, and Community Plugins release notes.
+
+### Phase 5 — verification in Obsidian
+
+- [ ] Install the production bundle in the isolated Third Space reference vault.
+- [ ] Open the weekly dashboard in Obsidian Live Preview and Reading view.
+- [ ] Confirm all seven days and expected phases against profile fixtures.
+- [ ] Change category/group metadata and confirm the row moves without reload.
+- [ ] Change a visible field and confirm every repeated occurrence refreshes.
+- [ ] Change day-specific order and confirm the phase reorders and frontmatter persists.
+- [ ] Exercise single-select, multi-select, boolean, number, date, and text controls.
+- [ ] Exercise configuration preview and local live-run projections.
+- [ ] Exercise keyboard navigation, narrow panes, horizontal overflow, dark mode, and plugin reload.
+- [ ] Capture screenshots and a written QA record.
+
+### Phase 6 — release readiness
+
+- [ ] Run lint with zero warnings.
+- [ ] Run TypeScript typecheck.
+- [ ] Run the complete unit/integration suite.
+- [ ] Build the production bundle.
+- [ ] Run source-policy scans and `git diff --check`.
+- [ ] Verify the example vault plugin bundle matches the current build.
+- [ ] Review bundle size and renderer/query performance on the 164-task reference vault.
+- [ ] Commit the final plan evidence and merge the feature branch to `main` after all criteria pass.
+
+## Acceptance criteria
+
+- [ ] **AC-01 — One-command setup:** From a normal Markdown note, the user can insert a working weekly dashboard without writing a query.
+- [ ] **AC-02 — Exact configured membership:** Every visible Third Space occurrence matches the resolved day profile membership, including inheritance and explicit exclusions.
+- [ ] **AC-03 — Exact configured order:** Occurrences match configured profile order with deterministic tie-breaking and preserved hierarchy.
+- [ ] **AC-04 — Live-order parity:** Given the same execution-state fixture and time, dashboard live order matches Third Space Ops comparator output.
+- [ ] **AC-05 — Generic grouping:** A dashboard can group by any cached frontmatter field, honor explicit group order, and place missing values predictably.
+- [ ] **AC-06 — Generic sorting:** Multiple ascending/descending sort keys produce stable output across rerenders.
+- [ ] **AC-07 — Immediate regrouping:** Editing a grouping property moves the item to its new group without Apply, Cancel, note reload, or plugin reload.
+- [ ] **AC-08 — Repeated-occurrence consistency:** One edit refreshes all visible occurrences of the same note.
+- [ ] **AC-09 — Typed editing:** Text, number, boolean, date, select, and multi-select values round-trip to YAML without discarding unknown enum values.
+- [ ] **AC-10 — Calculations:** Virtual calculated fields can group/sort/display without persistence; materialized calculations continue to synchronize frontmatter.
+- [ ] **AC-11 — Safe reorder:** Earlier/later actions write only the intended day-profile assignment and cannot silently alter inherited aggregate order.
+- [ ] **AC-12 — Scoped access:** No dashboard or canvas code calls `getMarkdownFiles()` or reads outside its explicit source folders/state path.
+- [ ] **AC-13 — Offline plugin:** The production bundle performs no network request and stores no Ops credential.
+- [ ] **AC-14 — Native editor compatibility:** Dashboard processing does not replace or interfere with ordinary Obsidian Markdown editing.
+- [ ] **AC-15 — Lifecycle safety:** Closing/reopening notes and reloading the plugin leaves no duplicate listeners, stale renderers, or orphaned React roots.
+- [ ] **AC-16 — Accessibility:** Controls have labels, status is announced, every action is keyboard reachable, and focus remains usable after reactive movement.
+- [ ] **AC-17 — Community review:** Production source uses Obsidian element helpers, avoids `:has`, passes lint/typecheck/tests/build, and limits release assets to supported files.
+- [ ] **AC-18 — Verified in Obsidian:** The production build passes the documented end-to-end checklist in actual Obsidian against the reference vault.
+
+## Decisions
+
+1. **Native code block, not Dataview dependency.** A `tree-dashboard` block provides deterministic rendering, editing, lifecycle control, and a one-command preset. Dataview can still query the same notes independently.
+2. **Two truthful projections.** Configuration preview answers “what will future runs contain and in what configured order?” Live run answers “what are employees seeing now?” only when local execution state is supplied.
+3. **Local live-state adapter.** The Community Plugin remains offline. A companion sync process may write a versioned state file inside the vault; the plugin only reads it.
+4. **Immediate persistence.** Configuration and metadata controls follow the established plugin interaction: clicks save immediately; closing a chooser does not discard work.
+5. **Occurrence identity.** Rows are keyed by `profileKey:taskId`, not only task id, because one canonical task can legitimately appear in multiple phases/days.
+6. **Frontmatter remains canonical for configuration.** Dashboard edits use Obsidian's file manager. Active-run status is never written back as task configuration.
+7. **Folder-scoped indexing.** Performance and privacy both improve when each dashboard declares its source rather than scanning the entire vault.
+
+## Progress log
+
+- 2026-09-01 — Recovered the existing `agent/task-dashboard` consolidation merge instead of discarding it.
+- 2026-09-01 — Merged Ops/Canvas into the reviewed editor baseline as `bfb798f`; preserved immediate-save behavior and removed vault-wide task enumeration.
+- 2026-09-01 — Reconciled the user's stashed README with the Canvas documentation as `89ddbdd`.
+- 2026-09-01 — Baseline evidence: ESLint passed with zero warnings; TypeScript passed; 15 test files/82 tests passed; production Vite build passed.
+
+## Lessons and risks
+
+- The unreleased Ops branch contained valuable domain modeling but predated later interaction and Community Plugins fixes. Feature merges must be selective, not “take theirs.”
+- A weekly configuration preview can be exact without a network connection. A current employee timeline cannot be truthful without run state, so the UI must make that distinction obvious.
+- A task can occur several times in one dashboard; refresh and focus behavior must operate on task identity plus occurrence identity.
+- Reordering inherited assignments is semantically dangerous. The UI must create an explicit day override rather than mutating the aggregate profile behind the user's back.
+- React Flow accounts for most of the current 2.28 MB bundle. The dashboard should use lightweight Obsidian DOM primitives and must not add another UI framework.
+
+## Verification evidence
+
+Evidence will be appended here with commit ids, command output summaries, fixture counts, measured render/query times, and actual Obsidian screenshots as each phase completes.
