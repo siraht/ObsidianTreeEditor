@@ -88,11 +88,11 @@ The dashboard is an operations ledger rather than a generic database table: stro
 
 ### Phase 1 — pure query and projection engine
 
-- [ ] Add normalized dashboard configuration types and parser.
-- [ ] Add generic filtering, grouping, multi-key sorting, and stable value comparison.
-- [ ] Add Third Space day/phase projection and hierarchy reconstruction.
-- [ ] Add live run-state normalization and exact employee comparator.
-- [ ] Cover malformed configuration, missing folders, unknown fields, arrays, nulls, inheritance, excludes, ties, and duplicate occurrences.
+- [x] Add normalized dashboard configuration types and parser.
+- [x] Add generic filtering, grouping, multi-key sorting, and stable value comparison.
+- [x] Add Third Space day/phase projection and hierarchy reconstruction.
+- [x] Add live run-state normalization and exact employee comparator.
+- [x] Cover malformed configuration, unknown fields, arrays, nulls, inheritance, excludes, ties, and duplicate occurrences. Missing-folder behavior is covered at the repository boundary in Phase 2.
 
 ### Phase 2 — scoped repository and mutations
 
@@ -181,6 +181,7 @@ The dashboard is an operations ledger rather than a generic database table: stro
 - 2026-09-01 — Merged Ops/Canvas into the reviewed editor baseline as `bfb798f`; preserved immediate-save behavior and removed vault-wide task enumeration.
 - 2026-09-01 — Reconciled the user's stashed README with the Canvas documentation as `89ddbdd`.
 - 2026-09-01 — Baseline evidence: ESLint passed with zero warnings; TypeScript passed; 15 test files/82 tests passed; production Vite build passed.
+- 2026-09-01 — Completed the pure dashboard engine: generic filters/groups/multi-key sorts, seven-day Third Space profile projection, hierarchy depth, versioned local execution state, and a comparator ported from the employee app. Eight focused tests pass.
 
 ## Lessons and risks
 
@@ -193,3 +194,5 @@ The dashboard is an operations ledger rather than a generic database table: stro
 ## Verification evidence
 
 Evidence will be appended here with commit ids, command output summaries, fixture counts, measured render/query times, and actual Obsidian screenshots as each phase completes.
+
+- Phase 1 pre-commit: TypeScript passed; dashboard config and engine linted with zero warnings; 2 focused test files/8 tests passed in 202 ms.
