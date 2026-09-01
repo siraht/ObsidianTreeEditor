@@ -1,25 +1,49 @@
 # Tree Editor Linked Properties
 
+<div align="center">
+  <img src="images/tree-editor-linked-properties.png" alt="Linked-note properties beside Markdown list rows">
+</div>
+
+<div align="center">
+
 [![Latest release](https://img.shields.io/github/v/release/siraht/ObsidianTreeEditor?label=release)](https://github.com/siraht/ObsidianTreeEditor/releases/latest)
 [![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Obsidian 1.13.1+](https://img.shields.io/badge/Obsidian-1.13.1%2B-7c3aed)](https://obsidian.md/)
 
-Edit properties from linked notes directly beside the list items that reference them, without replacing Obsidian's Markdown editor.
+</div>
 
-![Linked-note properties displayed and edited beside Markdown list rows](images/tree-editor-linked-properties.png)
+Edit properties from linked notes beside the list items that reference them, without replacing Obsidian's Markdown editor. Plugin id `tree-editor-linked-properties`, version **0.6.0**, Obsidian **1.13.1+**.
 
-## What it does
+```bash
+# Manual drop-in (no community curl installer)
+# Download main.js, manifest.json, styles.css from the latest GitHub release
+# into <vault>/.obsidian/plugins/tree-editor-linked-properties/
+```
 
-Tree Editor Linked Properties adds small, typed controls to a list row when that row contains exactly one link to another note. Each control reads and writes a property in the linked note's YAML frontmatter. The surrounding note remains a normal Obsidian editor, so editing, folding, dragging, Vim mode, Outliner, and other editor behavior continue to work as usual.
+## TL;DR
 
-For example, this source note:
+**The Problem**: Task lists that wikilink out to notes hide status/priority/due inside each file's YAML. Switching notes to tick a dropdown breaks flow.
+
+**The Solution**: Decorate Live Preview list rows that contain exactly one internal link with typed controls that read/write the linked note's frontmatter via `FileManager.processFrontMatter()`.
+
+### Why Use this plugin?
+
+| Feature | What it does |
+|---------|--------------|
+| **Native editor** | CodeMirror 6 decorations; Vim, Outliner, drag still work |
+| **In-note Fields chooser** | Visibility, order, alignment apply on click |
+| **Typed controls** | text, number, boolean, date, select, multi-select |
+| **Calculated fields** | Small evaluator; virtual or saved back to YAML |
+| **Per-note layout** | Each source note remembers fields and alignment |
+| **Offline** | No network, telemetry, or account |
+
+## Quick Example
 
 ```markdown
 - [[Replace porch light]]
 - [[Book the campsite]]
 ```
 
-can show `status`, `priority`, and `due` beside each item. Changing a dropdown updates the corresponding linked note:
+Controls can show `status`, `priority`, `due`. A change writes:
 
 ```yaml
 ---
@@ -210,43 +234,111 @@ Confirm that the plugin directory contains `main.js`, `manifest.json`, and `styl
 Requirements: [Bun](https://bun.sh/) and a current Node.js-compatible development environment.
 
 ```bash
+# Development
+cd /data/projects/thirdspace/ObsidianTreeEditor
 bun install
 bun run typecheck
 bun run lint
 bun run test
 bun run build
+# bundle → dist/main.js (+ root manifest.json, styles.css)
 ```
 
-The production bundle is written to `dist/main.js`. Release assets are the bundle, the root `manifest.json`, and the root `styles.css`.
+## Design Philosophy
 
-## Frequently asked questions
+1. **Do not replace the editor.** Decorate eligible rows only.
+2. **Immediate writes.** No Apply/Cancel on field visibility or multi-select.
+3. **Safe formulas.** No JavaScript, no network, cycles rejected.
+4. **One undo slot** for the last plugin property edit (separate from editor undo).
+5. **Published APIs only.** No decompiled Obsidian code.
+
+## How it Compares
+
+| Feature | This plugin | Dataview | Meta Bind | Full Tree Editor app |
+|---------|-------------|----------|-----------|----------------------|
+| Edits linked YAML from a list | ✅ | ⚠️ query | ⚠️ in-note | different product |
+| Replaces Markdown editor | ❌ | ❌ | ❌ | n/a |
+| Vault-local | ✅ | ✅ | ✅ | server app |
+| Spreadsheet publication | ❌ | ❌ | ❌ | `Tree Editor/` |
+
+**When to use this:** Obsidian lists of `[[notes]]` with frontmatter fields.
+
+**When not to:** you need the Third Space publication server — that is `Tree Editor/`.
+
+Sibling folders `ObsidianTreeEditor-gauntlet-*` are experiment variants, not releases.
+
+## Quick Start
+
+1. Enable the plugin.
+2. Open a note with list items that each contain one wikilink.
+3. Live Preview → click **Fields** (or command palette).
+4. Enable properties; pick After text vs Aligned columns.
+
+## Commands
+
+Obsidian command palette:
+
+- **Choose linked fields for this note**
+- **Toggle linked fields alignment for this note**
+- **Undo last linked property change**
+
+Context menu: **Choose linked fields for this note**.
+
+Dev:
+
+```bash
+bun run build
+bun run lint
+bun run test
+bun run typecheck
+```
+
+## Configuration
+
+No settings tab. State is per note in the plugin `data.json` (field defs, order, layout, last undo).
+
+Formulas: `hours * hourly_rate`, `{hours worked} * rate`. Ops: `+ - * / %`, comparisons, `and/or/not`, `if`, `coalesce`, `round/min/max/sum/average/abs/ceil/floor`, `length/concat/lower/upper`.
+
+## Architecture
+
+```
+List row (exactly one link)
+        → cached frontmatter
+        → typed controls / formula evaluator
+        → FileManager.processFrontMatter()
+        → refresh every visible reference
+```
+
+## FAQ
 
 ### Does this replace Obsidian's editor?
 
-No. It decorates eligible rows in the existing Live Preview editor, leaving Obsidian responsible for normal Markdown editing.
+No.
 
-### Does it modify the source note?
+### Does choosing fields modify the source note?
 
-Choosing fields and changing layouts do not modify the source note. Editing a row control changes the linked note's frontmatter. Saved calculations also write their configured output property to linked notes.
+No. Editing a control writes the linked note. Saved calculations write their output property.
 
-### Can different source notes show different fields?
+### Can two source notes show different fields?
 
-Yes. Visible fields, order, and alignment are stored per source note and follow the source note when it is renamed.
+Yes.
 
-### Can the same linked note appear more than once?
+### Can the same linked note appear twice?
 
-Yes. A successful edit refreshes every visible reference to that file, including references in split panes.
+Yes; edits refresh all visible references.
 
-### Can formulas run code or call the internet?
+### Can formulas hit the network?
 
-No. The evaluator supports only the documented operators and functions, and the plugin makes no network requests.
+No.
 
-### Why is there no settings page?
+### Why no settings page?
 
-The common choices are note-specific, so they are available from **Fields**, the command palette, and the editor context menu. This keeps configuration next to the content it affects.
+Choices are note-specific and live next to the rows.
+
+## About Contributions
+
+> *About Contributions:* Please don't take this the wrong way, but I do not accept outside contributions for any of my projects. I simply don't have the mental bandwidth to review anything, and it's my name on the thing, so I'm responsible for any problems it causes; thus, the risk-reward is highly asymmetric from my perspective. I'd also have to worry about other "stakeholders," which seems unwise for tools I mostly make for myself for free. Feel free to submit issues, and even PRs if you want to illustrate a proposed fix, but know I won't merge them directly. Instead, I'll have Claude or Codex review submissions via `gh` and independently decide whether and how to address them. Bug reports in particular are welcome. Sorry if this offends, but I want to avoid wasted time and hurt feelings. I understand this isn't in sync with the prevailing open-source ethos that seeks community contributions, but it's the only way I can move at this velocity and keep my sanity.
 
 ## License
 
-[MIT](LICENSE) © 2026 siraht.
-
-Tree Editor Linked Properties is an independent project and is not affiliated with or endorsed by Obsidian.
+[MIT](LICENSE) © 2026 siraht. Not affiliated with or endorsed by Obsidian.
