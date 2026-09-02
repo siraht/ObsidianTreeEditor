@@ -7,7 +7,6 @@ import {
   Plugin,
   TFile,
   stringifyYaml,
-  type MarkdownPostProcessorContext,
 } from "obsidian";
 import type { EditorView } from "@codemirror/view";
 import { compileCalculation, findCalculationCycle } from "./calculations.ts";
@@ -45,6 +44,7 @@ import { TaskDashboardConfigModal } from "./task-dashboard-config-modal.ts";
 import { dashboardSpecData, type DashboardSpec } from "./task-dashboard-config.ts";
 import { TaskDashboardRepository } from "./task-dashboard-repository.ts";
 import { TaskDashboardRenderChild } from "./task-dashboard-view.ts";
+import { replaceDashboardCodeBlock } from "./task-dashboard-source.ts";
 import {
   DEFAULT_TASK_CANVAS_STATE,
   normalizeTaskCanvasState,
@@ -983,8 +983,13 @@ export default class TreeEditorLinkedPropertiesPlugin extends Plugin {
           mutations: this.#mutations,
           schemas: () => this.#configuredSchemas,
           configure: (spec, fields) => {
+            const section = context.getSectionInfo(element);
+            if (section === null) {
+              new Notice("Obsidian could not locate this dashboard block.");
+              return;
+            }
             new TaskDashboardConfigModal(this.app, spec, fields, async (next) =>
-              this.#saveDashboardSpec(context, element, next),
+              this.#saveDashboardSpec(context.sourcePath, section.lineStart, next),
             ).open();
           },
         });
@@ -1006,24 +1011,16 @@ export default class TreeEditorLinkedPropertiesPlugin extends Plugin {
   }
 
   async #saveDashboardSpec(
-    context: MarkdownPostProcessorContext,
-    element: HTMLElement,
+    sourcePath: string,
+    lineStart: number,
     spec: DashboardSpec,
   ): Promise<void> {
-    const file = this.app.vault.getAbstractFileByPath(context.sourcePath);
+    const file = this.app.vault.getAbstractFileByPath(sourcePath);
     if (!(file instanceof TFile)) throw new Error("Dashboard note is no longer available.");
-    const section = context.getSectionInfo(element);
-    if (section === null) throw new Error("Obsidian could not locate this dashboard block.");
     const replacement = `\`\`\`tree-dashboard\n${stringifyYaml(dashboardSpecData(spec)).trimEnd()}\n\`\`\``;
-    await this.app.vault.process(file, (content) => {
-      const lines = content.split("\n");
-      lines.splice(
-        section.lineStart,
-        section.lineEnd - section.lineStart + 1,
-        ...replacement.split("\n"),
-      );
-      return lines.join("\n");
-    });
+    await this.app.vault.process(file, (content) =>
+      replaceDashboardCodeBlock(content, lineStart, replacement),
+    );
   }
 
   #registerTaskCanvas(): void {

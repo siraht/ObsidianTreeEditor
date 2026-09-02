@@ -185,6 +185,7 @@ The dashboard is an operations ledger rather than a generic database table: stro
 - 2026-09-01 — Added folder-scoped repositories, calculated-value projection/materialization, guarded day-order overrides, lifecycle-safe Markdown rendering, immediate configuration writes, typed inline controls, responsive ledger styling, and a two-mode reference dashboard.
 - 2026-09-02 — Installed the production bundle in Obsidian 1.13.7 against the 209-file reference vault. Restricted Mode exited cleanly and all five plugin commands registered.
 - 2026-09-02 — Dogfooding exposed that Obsidian does not index dot-folders as `TFile` objects. Changed the explicitly configured `.third-space/current-run.json` adapter to a scoped vault-adapter read and added low-frequency change detection, restoring the truthful **Live run** projection without vault enumeration.
+- 2026-09-02 — Dogfooding also exposed a stale-renderer anchor after the first immediate configuration click. Configuration writes now retain the code fence's stable source line, so a chooser can apply any number of changes without Apply/Cancel or a reopen; two regression tests cover expanding and shrinking repeat rewrites.
 
 ## Lessons and risks
 
@@ -194,6 +195,7 @@ The dashboard is an operations ledger rather than a generic database table: stro
 - Reordering inherited assignments is semantically dangerous. The UI must create an explicit day override rather than mutating the aggregate profile behind the user's back.
 - React Flow accounts for most of the current 2.28 MB bundle. The dashboard should use lightweight Obsidian DOM primitives and must not add another UI framework.
 - Obsidian intentionally hides dot-folders from its metadata file index. Explicit, vault-relative adapter reads are required for local machine-state files; they must never be generalized into directory enumeration.
+- A rendered Markdown element is not a durable source anchor: Obsidian replaces it after each code-block rewrite. The opening fence line remains stable while that same block grows or shrinks and is safe to validate before every immediate write.
 
 ## Verification evidence
 

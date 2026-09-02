@@ -35,5 +35,6 @@ sort:
 fields:
   - priority
   - hands_on_minutes
+  - category
 multiValueGroups: false
 ```
