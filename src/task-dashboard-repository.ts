@@ -65,10 +65,14 @@ export class TaskDashboardRepository {
   }
 
   async executionState(path: string): Promise<ExecutionStateSnapshot | null> {
-    const file = this.#app.vault.getAbstractFileByPath(normalizePath(path));
-    if (!(file instanceof TFile)) return null;
+    const normalized = normalizePath(path);
     try {
-      const raw: unknown = JSON.parse(await this.#app.vault.cachedRead(file));
+      // Obsidian deliberately omits dot-folders from its TFile index. The
+      // companion Ops adapter writes its snapshot below `.third-space`, so
+      // read this one explicitly configured path through the vault adapter.
+      // This remains vault-relative and does not enumerate any extra files.
+      if (!(await this.#app.vault.adapter.exists(normalized))) return null;
+      const raw: unknown = JSON.parse(await this.#app.vault.adapter.read(normalized));
       return normalizeExecutionStateSnapshot(raw);
     } catch {
       return null;

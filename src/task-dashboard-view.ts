@@ -42,6 +42,8 @@ export class TaskDashboardRenderChild extends MarkdownRenderChild {
   readonly #source: string;
   #spec: DashboardSpec | null = null;
   #timer: number | null = null;
+  #statePollTimer: number | null = null;
+  #stateSignature: string | null = null;
   #revision = 0;
 
   constructor(containerEl: HTMLElement, source: string, options: TaskDashboardViewOptions) {
@@ -62,6 +64,9 @@ export class TaskDashboardRenderChild extends MarkdownRenderChild {
       refresh(oldPath);
       refresh(file.path);
     }));
+    this.#statePollTimer = window.setInterval(() => {
+      void this.#pollExecutionState();
+    }, 1_500);
     void this.#render();
   }
 
@@ -82,6 +87,16 @@ export class TaskDashboardRenderChild extends MarkdownRenderChild {
       this.#timer = null;
       void this.#render();
     }, 80);
+  }
+
+  async #pollExecutionState(): Promise<void> {
+    const spec = this.#spec;
+    if (spec?.kind !== "third-space-week" || spec.sortMode === "configured") return;
+    const snapshot = await this.#options.repository.executionState(spec.executionStatePath);
+    const signature = executionStateSignature(snapshot);
+    if (signature === this.#stateSignature) return;
+    this.#stateSignature = signature;
+    this.#scheduleRender();
   }
 
   async #render(): Promise<void> {
@@ -169,6 +184,7 @@ export class TaskDashboardRenderChild extends MarkdownRenderChild {
     const snapshot = spec.sortMode === "configured"
       ? null
       : await this.#options.repository.executionState(spec.executionStatePath);
+    this.#stateSignature = executionStateSignature(snapshot);
     if (revision !== this.#revision) return;
     this.containerEl.empty();
     this.containerEl.addClass("tree-dashboard");
@@ -426,8 +442,15 @@ export class TaskDashboardRenderChild extends MarkdownRenderChild {
 
   onunload(): void {
     if (this.#timer !== null) window.clearTimeout(this.#timer);
+    if (this.#statePollTimer !== null) window.clearInterval(this.#statePollTimer);
     this.#revision += 1;
   }
+}
+
+function executionStateSignature(
+  snapshot: Awaited<ReturnType<TaskDashboardRepository["executionState"]>>,
+): string | null {
+  return snapshot === null ? null : JSON.stringify(snapshot);
 }
 
 function fieldsFromNotes(

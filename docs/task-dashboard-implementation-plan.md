@@ -183,6 +183,8 @@ The dashboard is an operations ledger rather than a generic database table: stro
 - 2026-09-01 — Baseline evidence: ESLint passed with zero warnings; TypeScript passed; 15 test files/82 tests passed; production Vite build passed.
 - 2026-09-01 — Completed the pure dashboard engine: generic filters/groups/multi-key sorts, seven-day Third Space profile projection, hierarchy depth, versioned local execution state, and a comparator ported from the employee app. Eight focused tests pass.
 - 2026-09-01 — Added folder-scoped repositories, calculated-value projection/materialization, guarded day-order overrides, lifecycle-safe Markdown rendering, immediate configuration writes, typed inline controls, responsive ledger styling, and a two-mode reference dashboard.
+- 2026-09-02 — Installed the production bundle in Obsidian 1.13.7 against the 209-file reference vault. Restricted Mode exited cleanly and all five plugin commands registered.
+- 2026-09-02 — Dogfooding exposed that Obsidian does not index dot-folders as `TFile` objects. Changed the explicitly configured `.third-space/current-run.json` adapter to a scoped vault-adapter read and added low-frequency change detection, restoring the truthful **Live run** projection without vault enumeration.
 
 ## Lessons and risks
 
@@ -191,6 +193,7 @@ The dashboard is an operations ledger rather than a generic database table: stro
 - A task can occur several times in one dashboard; refresh and focus behavior must operate on task identity plus occurrence identity.
 - Reordering inherited assignments is semantically dangerous. The UI must create an explicit day override rather than mutating the aggregate profile behind the user's back.
 - React Flow accounts for most of the current 2.28 MB bundle. The dashboard should use lightweight Obsidian DOM primitives and must not add another UI framework.
+- Obsidian intentionally hides dot-folders from its metadata file index. Explicit, vault-relative adapter reads are required for local machine-state files; they must never be generalized into directory enumeration.
 
 ## Verification evidence
 
