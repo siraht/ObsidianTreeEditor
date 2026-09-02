@@ -11,7 +11,7 @@
 
 </div>
 
-Edit properties from linked notes beside the list items that reference them, without replacing Obsidian's Markdown editor. Plugin id `tree-editor-linked-properties`, version **0.6.0**, Obsidian **1.13.1+**.
+Edit properties from linked notes beside the list items that reference them, or collect them into editable grouped dashboards, without replacing Obsidian's Markdown editor. Plugin id `tree-editor-linked-properties`, version **0.7.0**, Obsidian **1.13.1+**.
 
 ```bash
 # Manual drop-in (no community curl installer)
@@ -33,6 +33,7 @@ Edit properties from linked notes beside the list items that reference them, wit
 | **In-note Fields chooser** | Visibility, order, alignment apply on click |
 | **Typed controls** | text, number, boolean, date, select, multi-select |
 | **Calculated fields** | Small evaluator; virtual or saved back to YAML |
+| **Task dashboards** | Group, sort, and edit task notes from a Markdown code block |
 | **Per-note layout** | Each source note remembers fields and alignment |
 | **Offline** | No network, telemetry, or account |
 
@@ -69,6 +70,8 @@ Nothing is sent outside the vault. The plugin has no account, network requests, 
 | Calculated fields | Display a value derived from real frontmatter, either virtually or synchronized back into frontmatter. |
 | Safe writes | Uses Obsidian's `FileManager.processFrontMatter()`, serializes writes per file, refreshes every visible reference, and provides one-step undo. |
 | Note-specific views | Each source note remembers its own visible fields, field order, and layout. |
+| Editable dashboards | A `tree-dashboard` block groups and sorts task notes while keeping every visible field editable. |
+| Third Space week | A built-in operations preset reproduces Monday–Sunday checklist phases, inheritance, hierarchy, and configured or live employee order. |
 
 ## Installation
 
@@ -100,7 +103,44 @@ Restart Obsidian, then enable **Tree Editor Linked Properties** under **Settings
 
 ## Use
 
-## Third Space Task Canvas
+### Task dashboards
+
+Run **Tree Editor Linked Properties: Insert task dashboard** in any Markdown note. The inserted block renders the complete Third Space week with Monday through Sunday and the applicable opening, 7–9am, cleaning, reopen, midday, and closing phases.
+
+Select **Configure** on the dashboard to change order, empty-phase visibility, and visible fields. Every click rewrites that dashboard block immediately; there is no Apply or Cancel step. Field edits also save immediately and refresh every occurrence of the same task.
+
+For a normal frontmatter dashboard, use a folder-scoped block:
+
+````markdown
+```tree-dashboard
+preset: generic
+source: Tasks
+groupBy: category
+groupOrder:
+  - General Set Up
+  - Saunas
+sort:
+  - field: priority
+    direction: asc
+  - field: order_key
+    direction: asc
+fields:
+  - priority
+  - hands_on_minutes
+  - category
+```
+````
+
+Generic dashboards support `equals`, `notEquals`, `contains`, and `exists` filters, array-valued groups, explicit group order, and any number of ascending or descending sort keys. Real and calculated fields use the same schemas as linked rows, including enum and multi-select controls. Dataview is not required.
+
+The Third Space preset has two deliberately distinct views:
+
+- **Configuration preview** follows canonical checklist membership, inheritance, hierarchy, and configured order.
+- **Live run** applies the employee-app comparator to a versioned local `.third-space/current-run.json` snapshot. The plugin reads that explicitly configured vault-relative file but never calls the Ops service or stores credentials.
+
+Inherited rows show **Override day** before earlier/later controls appear. This prevents a day-specific reorder from silently changing an aggregate weekday or weekend profile.
+
+### Third Space Task Canvas
 
 Open **Task Canvas** from the ribbon or command palette. The canvas reads canonical task and
 checklist frontmatter directly from the vault and offers four compatible arrangements:
@@ -189,6 +229,7 @@ The implementation uses published Obsidian APIs and CodeMirror 6 extension point
 ## Privacy and permissions
 
 - Reads links and cached frontmatter from Markdown files in the open vault.
+- Generic dashboards read Markdown only below their declared source folder. The Third Space dashboard reads `Tasks`, `Checklists`, and its explicitly configured local run-state path.
 - Writes only the linked note properties that you edit or configure as saved calculations.
 - Stores field definitions, per-note selections, layouts, and the last reversible change in the plugin's local `data.json`.
 - Makes no network requests and includes no telemetry, advertising, or analytics.
@@ -206,6 +247,7 @@ The current release targets Obsidian 1.13.1 or later and uses no Node.js or Elec
 - Virtual calculations are display-only. Saved calculations intentionally write their output property whenever an input changes.
 - Formula syntax is deliberately smaller than JavaScript and does not fetch external data.
 - The plugin has no full settings tab; its configuration is kept near the rows where it is used.
+- Third Space live ordering requires a valid local execution-state snapshot; without one, the dashboard clearly falls back to configuration preview.
 
 ## Troubleshooting
 

@@ -1,9 +1,9 @@
 {
   "id": "tree-editor-linked-properties",
   "name": "Tree Editor Linked Properties",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "minAppVersion": "1.13.1",
-  "description": "Edits linked-note fields and maps task dependencies, hierarchy, and schedules on an interactive canvas.",
+  "description": "Edits linked-note fields and renders editable grouped task dashboards and task maps.",
   "author": "siraht",
   "authorUrl": "https://github.com/siraht",
   "isDesktopOnly": false

@@ -114,24 +114,24 @@ The dashboard is an operations ledger rather than a generic database table: stro
 
 ### Phase 4 — integration and compatibility
 
-- [ ] Ensure linked-row controls, Task Canvas, and dashboards share writes without stale displays.
-- [ ] Keep pop-out windows document-aware.
-- [ ] Confirm no production `document.createElement`, broad `:has`, or vault-wide enumeration.
-- [ ] Confirm no network request is introduced into the plugin bundle.
-- [ ] Update README, privacy disclosure, examples, and Community Plugins release notes.
+- [x] Ensure linked-row controls, Task Canvas, and dashboards share writes without stale displays.
+- [x] Keep pop-out windows document-aware.
+- [x] Confirm no production `document.createElement`, broad `:has`, or vault-wide enumeration.
+- [x] Confirm no network request is introduced into the plugin bundle.
+- [x] Update README, privacy disclosure, examples, and Community Plugins release notes.
 
 ### Phase 5 — verification in Obsidian
 
-- [ ] Install the production bundle in the isolated Third Space reference vault.
-- [ ] Open the weekly dashboard in Obsidian Live Preview and Reading view.
-- [ ] Confirm all seven days and expected phases against profile fixtures.
-- [ ] Change category/group metadata and confirm the row moves without reload.
-- [ ] Change a visible field and confirm every repeated occurrence refreshes.
-- [ ] Change day-specific order and confirm the phase reorders and frontmatter persists.
-- [ ] Exercise single-select, multi-select, boolean, number, date, and text controls.
-- [ ] Exercise configuration preview and local live-run projections.
-- [ ] Exercise keyboard navigation, narrow panes, horizontal overflow, dark mode, and plugin reload.
-- [ ] Capture screenshots and a written QA record.
+- [x] Install the production bundle in the isolated Third Space reference vault.
+- [x] Open the weekly dashboard in Obsidian Live Preview and Reading view.
+- [x] Confirm all seven days and expected phases against profile fixtures.
+- [x] Change category/group metadata and confirm the row moves without reload.
+- [x] Change a visible field and confirm every repeated occurrence refreshes.
+- [x] Change day-specific order and confirm the phase reorders and frontmatter persists.
+- [x] Exercise single-select, multi-select, boolean, number, date, and text controls.
+- [x] Exercise configuration preview and local live-run projections.
+- [x] Exercise keyboard navigation, narrow panes, horizontal overflow, dark mode, and plugin reload.
+- [x] Capture screenshots and a written QA record.
 
 ### Phase 6 — release readiness
 
@@ -204,3 +204,5 @@ Evidence will be appended here with commit ids, command output summaries, fixtur
 
 - Phase 1 pre-commit: TypeScript passed; dashboard config and engine linted with zero warnings; 2 focused test files/8 tests passed in 202 ms.
 - Phases 2–3 pre-commit: ESLint passed with zero warnings; TypeScript passed; 18 test files/93 tests passed. Production build passed at 2.302 MB (707.77 KB gzip), an increase of 23.89 KB raw/6.75 KB gzip over the consolidated Canvas baseline.
+- Phase 5 actual Obsidian: official 1.13.7 loaded the production plugin and five commands against 209 indexed files. Weekly view rendered 634 occurrences over seven days; generic view rendered 164 notes in 11 groups. Text, number, boolean, date, enum, multi-select, regrouping, eight-occurrence refresh, explicit reorder override, linked-row interoperability, Canvas load, Live Preview, Reading view, dark mode, 600 px viewport overflow, keyboard focus, repeated configuration, live-state polling, and plugin reload all passed. Full record: `qa/task-dashboard-obsidian-1.13.7.md`.
+- Phase 5 performance: blank-note to 634-row Reading view measured 1,518 ms in headless Electron. Production bundle measured 2,303.24 kB raw / 707.99 kB gzip.
