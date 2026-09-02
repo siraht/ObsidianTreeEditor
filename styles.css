@@ -1201,14 +1201,17 @@ input.tree-editor-linked-properties__control[type="checkbox"] {
   border: 0;
   box-shadow: none;
   color: var(--text-normal);
+  display: inline-block;
   font-size: var(--font-small);
   font-weight: 600;
-  max-width: calc(100% - 1.5rem);
+  min-width: 0;
   overflow: hidden;
   padding: 0.4rem 0;
   text-align: start;
   text-overflow: ellipsis;
+  vertical-align: middle;
   white-space: nowrap;
+  width: calc(100% - 1.5rem);
 }
 
 .tree-dashboard__title:hover,

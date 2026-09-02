@@ -186,6 +186,7 @@ The dashboard is an operations ledger rather than a generic database table: stro
 - 2026-09-02 — Installed the production bundle in Obsidian 1.13.7 against the 209-file reference vault. Restricted Mode exited cleanly and all five plugin commands registered.
 - 2026-09-02 — Dogfooding exposed that Obsidian does not index dot-folders as `TFile` objects. Changed the explicitly configured `.third-space/current-run.json` adapter to a scoped vault-adapter read and added low-frequency change detection, restoring the truthful **Live run** projection without vault enumeration.
 - 2026-09-02 — Dogfooding also exposed a stale-renderer anchor after the first immediate configuration click. Configuration writes now retain the code fence's stable source line, so a chooser can apply any number of changes without Apply/Cancel or a reopen; two regression tests cover expanding and shrinking repeat rewrites.
+- 2026-09-02 — Wide and narrow screenshot review caught Obsidian's inherited inline-flex button layout center-clipping long task titles. Dashboard titles now use a constrained inline block, preserving the meaningful beginning plus an end ellipsis.
 
 ## Lessons and risks
 
