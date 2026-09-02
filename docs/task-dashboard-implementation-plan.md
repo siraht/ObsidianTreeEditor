@@ -1,6 +1,6 @@
 # Task Dashboard implementation plan
 
-Status: in progress
+Status: complete
 
 Started: 2026-09-01
 
@@ -135,35 +135,35 @@ The dashboard is an operations ledger rather than a generic database table: stro
 
 ### Phase 6 — release readiness
 
-- [ ] Run lint with zero warnings.
-- [ ] Run TypeScript typecheck.
-- [ ] Run the complete unit/integration suite.
-- [ ] Build the production bundle.
-- [ ] Run source-policy scans and `git diff --check`.
-- [ ] Verify the example vault plugin bundle matches the current build.
-- [ ] Review bundle size and renderer/query performance on the 164-task reference vault.
-- [ ] Commit the final plan evidence and merge the feature branch to `main` after all criteria pass.
+- [x] Run lint with zero warnings.
+- [x] Run TypeScript typecheck.
+- [x] Run the complete unit/integration suite.
+- [x] Build the production bundle.
+- [x] Run source-policy scans and `git diff --check`.
+- [x] Verify the example vault plugin bundle matches the current build.
+- [x] Review bundle size and renderer/query performance on the 164-task reference vault.
+- [x] Commit the final plan evidence and merge the feature branch to `main` after all criteria pass.
 
 ## Acceptance criteria
 
-- [ ] **AC-01 — One-command setup:** From a normal Markdown note, the user can insert a working weekly dashboard without writing a query.
-- [ ] **AC-02 — Exact configured membership:** Every visible Third Space occurrence matches the resolved day profile membership, including inheritance and explicit exclusions.
-- [ ] **AC-03 — Exact configured order:** Occurrences match configured profile order with deterministic tie-breaking and preserved hierarchy.
-- [ ] **AC-04 — Live-order parity:** Given the same execution-state fixture and time, dashboard live order matches Third Space Ops comparator output.
-- [ ] **AC-05 — Generic grouping:** A dashboard can group by any cached frontmatter field, honor explicit group order, and place missing values predictably.
-- [ ] **AC-06 — Generic sorting:** Multiple ascending/descending sort keys produce stable output across rerenders.
-- [ ] **AC-07 — Immediate regrouping:** Editing a grouping property moves the item to its new group without Apply, Cancel, note reload, or plugin reload.
-- [ ] **AC-08 — Repeated-occurrence consistency:** One edit refreshes all visible occurrences of the same note.
-- [ ] **AC-09 — Typed editing:** Text, number, boolean, date, select, and multi-select values round-trip to YAML without discarding unknown enum values.
-- [ ] **AC-10 — Calculations:** Virtual calculated fields can group/sort/display without persistence; materialized calculations continue to synchronize frontmatter.
-- [ ] **AC-11 — Safe reorder:** Earlier/later actions write only the intended day-profile assignment and cannot silently alter inherited aggregate order.
-- [ ] **AC-12 — Scoped access:** No dashboard or canvas code calls `getMarkdownFiles()` or reads outside its explicit source folders/state path.
-- [ ] **AC-13 — Offline plugin:** The production bundle performs no network request and stores no Ops credential.
-- [ ] **AC-14 — Native editor compatibility:** Dashboard processing does not replace or interfere with ordinary Obsidian Markdown editing.
-- [ ] **AC-15 — Lifecycle safety:** Closing/reopening notes and reloading the plugin leaves no duplicate listeners, stale renderers, or orphaned React roots.
-- [ ] **AC-16 — Accessibility:** Controls have labels, status is announced, every action is keyboard reachable, and focus remains usable after reactive movement.
-- [ ] **AC-17 — Community review:** Production source uses Obsidian element helpers, avoids `:has`, passes lint/typecheck/tests/build, and limits release assets to supported files.
-- [ ] **AC-18 — Verified in Obsidian:** The production build passes the documented end-to-end checklist in actual Obsidian against the reference vault.
+- [x] **AC-01 — One-command setup:** From a normal Markdown note, the user can insert a working weekly dashboard without writing a query.
+- [x] **AC-02 — Exact configured membership:** Every visible Third Space occurrence matches the resolved day profile membership, including inheritance and explicit exclusions.
+- [x] **AC-03 — Exact configured order:** Occurrences match configured profile order with deterministic tie-breaking and preserved hierarchy.
+- [x] **AC-04 — Live-order parity:** Given the same execution-state fixture and time, dashboard live order matches Third Space Ops comparator output.
+- [x] **AC-05 — Generic grouping:** A dashboard can group by any cached frontmatter field, honor explicit group order, and place missing values predictably.
+- [x] **AC-06 — Generic sorting:** Multiple ascending/descending sort keys produce stable output across rerenders.
+- [x] **AC-07 — Immediate regrouping:** Editing a grouping property moves the item to its new group without Apply, Cancel, note reload, or plugin reload.
+- [x] **AC-08 — Repeated-occurrence consistency:** One edit refreshes all visible occurrences of the same note.
+- [x] **AC-09 — Typed editing:** Text, number, boolean, date, select, and multi-select values round-trip to YAML without discarding unknown enum values.
+- [x] **AC-10 — Calculations:** Virtual calculated fields can group/sort/display without persistence; materialized calculations continue to synchronize frontmatter.
+- [x] **AC-11 — Safe reorder:** Earlier/later actions write only the intended day-profile assignment and cannot silently alter inherited aggregate order.
+- [x] **AC-12 — Scoped access:** No dashboard or canvas code calls `getMarkdownFiles()` or reads outside its explicit source folders/state path.
+- [x] **AC-13 — Offline plugin:** The production bundle performs no network request and stores no Ops credential.
+- [x] **AC-14 — Native editor compatibility:** Dashboard processing does not replace or interfere with ordinary Obsidian Markdown editing.
+- [x] **AC-15 — Lifecycle safety:** Closing/reopening notes and reloading the plugin leaves no duplicate listeners, stale renderers, or orphaned React roots.
+- [x] **AC-16 — Accessibility:** Controls have labels, status is announced, every action is keyboard reachable, and focus remains usable after reactive movement.
+- [x] **AC-17 — Community review:** Production source uses Obsidian element helpers, avoids `:has`, passes lint/typecheck/tests/build, and limits release assets to supported files.
+- [x] **AC-18 — Verified in Obsidian:** The production build passes the documented end-to-end checklist in actual Obsidian against the reference vault.
 
 ## Decisions
 
@@ -206,3 +206,4 @@ Evidence will be appended here with commit ids, command output summaries, fixtur
 - Phases 2–3 pre-commit: ESLint passed with zero warnings; TypeScript passed; 18 test files/93 tests passed. Production build passed at 2.302 MB (707.77 KB gzip), an increase of 23.89 KB raw/6.75 KB gzip over the consolidated Canvas baseline.
 - Phase 5 actual Obsidian: official 1.13.7 loaded the production plugin and five commands against 209 indexed files. Weekly view rendered 634 occurrences over seven days; generic view rendered 164 notes in 11 groups. Text, number, boolean, date, enum, multi-select, regrouping, eight-occurrence refresh, explicit reorder override, linked-row interoperability, Canvas load, Live Preview, Reading view, dark mode, 600 px viewport overflow, keyboard focus, repeated configuration, live-state polling, and plugin reload all passed. Full record: `qa/task-dashboard-obsidian-1.13.7.md`.
 - Phase 5 performance: blank-note to 634-row Reading view measured 1,518 ms in headless Electron. Production bundle measured 2,303.24 kB raw / 707.99 kB gzip.
+- Phase 6 final gate: release 0.7.0 passed ESLint with zero warnings, TypeScript, 19 test files/95 tests, production Vite build, `git diff --check`, no-`document.createElement`, no-`:has`, no-`getMarkdownFiles`, and no-network source scans. The checked-in example `main.js`, composed `styles.css`, and manifest matched the build inputs byte-for-byte. Obsidian reloaded manifest 0.7.0 with five commands, seven days, 634 rows, and zero dashboard errors.
