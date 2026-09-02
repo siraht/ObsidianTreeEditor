@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.7.0 — 2026-09-02
+
+- Add native `tree-dashboard` Markdown blocks with folder-scoped frontmatter filtering, grouping,
+  explicit group order, and stable multi-key sorting. Dataview is not required.
+- Add an exact Third Space Monday–Sunday projection with checklist inheritance, exclusions,
+  hierarchy, day phases, configuration order, and optional local live-run ordering.
+- Make visible dashboard fields immediately editable with the existing text, number, boolean,
+  date, enum, multi-select, and calculation schemas; every occurrence refreshes together.
+- Add an immediate in-dashboard configuration chooser, one-command weekly setup, empty-phase
+  control, explicit inherited day overrides, and guarded earlier/later actions.
+- Keep dashboard reads scoped to the configured folder or `Tasks`/`Checklists` plus one explicit
+  vault-relative run-state path. The plugin remains offline and credential-free.
+- Validate the production bundle in Obsidian 1.13.7 against the 164-task Third Space reference
+  vault in Reading view, Live Preview, light/dark themes, a narrow pane, and repeated plugin reloads.
+
+## 0.6.0 — 2026-08-13
+
+- Add Task Canvas dependency, hierarchy, timeline, and manual layouts over canonical task notes.
+- Add guarded Markdown-backed dependency editing, cycle prevention, persistent node positions,
+  checklist/search filters, and configurable node indicators.
+- Add the explicit preview/verify/publish workflow and reference Third Space operations vault.
+
 ## 0.5.1 — 2026-08-13
 
 - Limit automatic property discovery to notes linked from the open source note instead of

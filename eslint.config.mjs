@@ -8,6 +8,8 @@ export default defineConfig([
       "dist/**",
       "coverage/**",
       "node_modules/**",
+      "examples/**",
+      "qa/**",
       "scripts/**",
       "test/**",
       "**/*.test.ts",
@@ -16,14 +18,14 @@ export default defineConfig([
   },
   ...obsidianmd.configs.recommended,
   {
-    files: ["**/*.ts"],
+    files: ["**/*.{ts,tsx}"],
     languageOptions: {
       parser: tseslint.parser,
       parserOptions: { project: "./tsconfig.json" },
     },
   },
   {
-    files: ["src/main.ts"],
+    files: ["src/main.ts", "src/task-canvas-view.tsx"],
     rules: {
       // Several placeholders are case-sensitive frontmatter and formula examples.
       "obsidianmd/ui/sentence-case": "off",

@@ -1,0 +1,12 @@
+{
+  "formatVersion": 1,
+  "sourceSystem": "third-space-ops",
+  "opsSchemaVersion": 11,
+  "opsRevision": 10,
+  "treeDraftId": "draft.367b687e-b937-456d-a30a-eedadb608b9b",
+  "treeDraftRevision": 1,
+  "sourceChecksum": "bcb4ed9b097df2ba17ff03ab4dfb84cd57418113480df5018e3b4580ab7ae690",
+  "pulledAt": "2026-08-13T15:33:27.034Z",
+  "taskCount": 164,
+  "profileCount": 43
+}

@@ -1,9 +1,9 @@
 {
   "id": "tree-editor-linked-properties",
   "name": "Tree Editor Linked Properties",
-  "version": "0.5.1",
+  "version": "0.7.0",
   "minAppVersion": "1.13.1",
-  "description": "Edits configurable linked-note properties directly beside Markdown list rows.",
+  "description": "Edits linked-note fields and renders editable grouped task dashboards and task maps.",
   "author": "siraht",
   "authorUrl": "https://github.com/siraht",
   "isDesktopOnly": false
